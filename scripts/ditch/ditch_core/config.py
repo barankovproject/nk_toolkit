@@ -78,6 +78,16 @@ class CrossDitchParams:
     # Half-length of the гаситель (stilling apron) along the ditch at the foot of
     # the откос насыпи: full width = 2 * killer_half (1.4 m → 0.7 + 0.7).
     killer_half: float = 0.7
+    # Ditch start at the trasse cut slope (ditch_core/cut_start.py, user 2026-11-11): the start moves to
+    # where the cut slope, extended down, meets the ditch bottom (about ditch_depth * m into the trasse
+    # from the toe). The slope is read from the surface behind the solved start: up to cut_probe m every
+    # cut_step m, steeper than scarp_min_slope, fitted over cut_fit_len m. The shift is capped at
+    # cut_max_shift m either way. False = start at the solved бровка as before.
+    start_on_cut_extension: bool = True
+    cut_probe: float = 6.0
+    cut_step: float = 0.25
+    cut_fit_len: float = 2.0
+    cut_max_shift: float = 2.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────

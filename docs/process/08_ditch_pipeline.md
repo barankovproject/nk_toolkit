@@ -29,7 +29,14 @@ convention as `automation/scripts/tube/`).
 | 6 | Output volumes (refresh + ведомости + Excel) | `update_ditch_volumes.ps1` | — | both |
 | 7a | Place point-number blocks at characteristic points | `ditch_07_draw_point_blocks` | `inf_md_point` | — |
 | 7b | Number the blocks' `#` attribute (1..N drawing-wide) | `ditch_08_number_points` | `inf_md_point` | — |
-| 9 | Arhyz trench drawing (type 1, stage 1 выемка): bottom edges + бровки 1:1 + start tip as 3D lines around each cross-ditch line; rerun redraws all | `ditch_09_draw_cross_trench` | `inf_mdt_*_<trasse>` (never `inf_md_ditch_*`: the refresh would read them as ditches) | — |
+| 9 | Arhyz trench drawing (type 1, stage 1 выемка): bottom edges + бровки 1:1 + end face on the cut-slope extension as 3D lines around each cross-ditch line; rerun redraws all | `ditch_09_draw_cross_trench` | `inf_mdt_*_<trasse>` (never `inf_md_ditch_*`: the refresh would read them as ditches) | — |
+
+**Cross-ditch start at the cut slope** (2026-11-11, `ditch_core/cut_start.py`, `CONFIG.start_on_cut_extension`):
+after solving, `ditch_04` slides the ditch start along the ditch line to where the trasse cut slope
+(read from the surface behind the start, fitted over `cut_fit_len`), extended down, meets the ditch
+bottom -- about `ditch_depth * m` into the trasse from the toe. The line and its grade are kept; shifts
+over `cut_max_shift` or with no cut slope behind leave the start at the бровка (logged per ditch).
+`ditch_09` draws the end face on the same plane.
 
 ## Step 6 — one command
 

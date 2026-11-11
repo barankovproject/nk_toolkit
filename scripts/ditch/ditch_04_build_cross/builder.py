@@ -15,6 +15,7 @@ from civil.alignment import AlignmentWrapper
 
 # Geometry is the cross-ditch geometry — imported, never copied. Only the station
 # source (marker circles) and the output layers / purge tag differ.
+from ditch_core.cut_start import cut_start_offset
 from ditch_core.ditch_solver import solve_ditch
 from ditch_core.geometry import consistent_neighbour_sign
 from ditch_core.killer import build_killer
@@ -291,6 +292,9 @@ class MarkedDitchBuilder:
                 )
 
             count += 1  # 1-based ditch number along the alignment
+            if CONFIG.start_on_cut_extension:
+                ditch, start_note = self._start_at_cut(surface, ditch)
+                log(f"  sta {sta:8.3f}: {start_note}")
 
             cx, cy = align_w.xy_at(sta)
             # Both banks are откос выемки (both scarp rises climb): the ditch sits
@@ -395,6 +399,42 @@ class MarkedDitchBuilder:
                 f"{no_bank} edge-end, {off_surface} skipped"
             )
         return count - len(existing)  # number of NEW ditches drawn this run
+
+    def _start_at_cut(self, surface: Any, ditch: Any) -> tuple[Any, str]:
+        """Move the ditch start along the ditch line to where the trasse cut slope, extended down,
+        meets the ditch bottom (ditch_core/cut_start.py). The line, hence its grade, is kept; only
+        the start point slides along it. No cut slope found / shift too large -> unchanged."""
+
+        def elev(x: float, y: float) -> Optional[float]:
+            try:
+                return float(surface.FindElevationAtXY(x, y))
+            except Exception:
+                return None
+
+        res = cut_start_offset(
+            elev,
+            ditch.top,
+            ditch.bot,
+            CONFIG.cut_probe,
+            CONFIG.cut_step,
+            CONFIG.scarp_min_slope,
+            CONFIG.cut_fit_len,
+        )
+        if res is None:
+            return ditch, "no cut slope behind the start -- start kept"
+        t0, d_toe, k = res
+        length = math.hypot(ditch.bot[0] - ditch.top[0], ditch.bot[1] - ditch.top[1])
+        if abs(t0) > CONFIG.cut_max_shift or t0 >= length - 1.0:
+            return (
+                ditch,
+                f"cut-slope shift {t0:+.2f} m rejected (cap {CONFIG.cut_max_shift}) -- start kept",
+            )
+        f = t0 / length
+        top = tuple(ditch.top[i] + (ditch.bot[i] - ditch.top[i]) * f for i in range(3))
+        return (
+            ditch._replace(top=top),
+            f"start moved {t0:+.2f} m along the ditch (cut slope 1:{1.0 / k:.2f}, toe {d_toe:.2f} m behind)",
+        )
 
     def _add_pl3d(
         self,

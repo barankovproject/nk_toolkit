@@ -182,13 +182,13 @@ class CrossTrenchDrawer:
         # start end: the trasse cut slope behind the start, extended down to the bottom
         prof = [
             (d, elev(x0 - ux0 * d, y0 - uy0 * d))
-            for d in sample_params(TRENCH.cut_probe, TRENCH.cut_step)
+            for d in sample_params(CONFIG.cut_probe, CONFIG.cut_step)
         ]
-        cut = fit_cut_slope(prof, TRENCH.cut_steep, TRENCH.cut_fit_len)
+        cut = fit_cut_slope(prof, CONFIG.scarp_min_slope, CONFIG.cut_fit_len)
         if cut is not None:
             d_toe, zp0, k = cut
             t0 = bottom_start(zp0, k, z0, g0)
-            t0 = max(-TRENCH.cut_probe, min(path.length - TRENCH.sample_step, t0))
+            t0 = max(-CONFIG.cut_probe, min(path.length - TRENCH.sample_step, t0))
             t_top = min(-d_toe, t0)  # top outline closes across the toe line
             start_note = f"cut slope 1:{1.0 / k:.2f} toe {d_toe:.2f} back, bottom starts at t={t0:+.2f}"
         else:
