@@ -86,8 +86,11 @@ class CrossDitchParams:
 # any ditch script — they all read from this module.
 # ─────────────────────────────────────────────────────────────────────────────
 CONFIG = CrossDitchParams(
-    alignment_name="Трасса основная",
-    surface_name="Трассы (1)",
+    alignment_name="Трасса 1С",
+    surface_name="1С коридор 5",
+    # ~20 ‰ target (user 2026-11-11): narrow band around 0.02 instead of the 0.02-0.04 default
+    slope_min=0.018,
+    slope_max=0.022,
 )
 
 # Human canal label (e.g. "1а") written into every ditch property set so each
