@@ -16,6 +16,7 @@ from trench_math import (  # noqa: E402
     bottom_start,
     daylight_offset,
     fit_cut_slope,
+    hachures,
     sample_params,
 )
 
@@ -76,6 +77,13 @@ check(
     0.0 if fit_cut_slope([(d, 100.0) for d in (0, 1, 2)], 0.3, 2.0) is None else 1.0,
     0.0,
 )
+# hachures: straight 2 m side, slope 0.4 wide, every 0.5 -> 5 ticks, long/short alternating
+pairs = [((0.0, 0.6, 1.0), (0.0, 0.2, 0.6)), ((2.0, 0.6, 1.0), (2.0, 0.2, 0.6))]
+ticks = hachures(pairs, 0.5, 0.5)
+check("hachures count", len(ticks), 5, 0)
+check("tick 0 full end y", ticks[0][1][1], 0.2)
+check("tick 1 short end y", ticks[1][1][1], 0.4)
+check("tick 1 x", ticks[1][0][0], 0.5)
 
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)

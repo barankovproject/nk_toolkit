@@ -19,6 +19,9 @@ class TrenchParams:
     # End apron (ditch_04 inf_md_killer_*): trapezoid in plan, near width -> far width, on the surface
     apron_w_near = 1.2
     apron_w_far = 2.0
+    # бергштрихи on the side slopes: every hatch_step m along the бровка, long / short (hatch_short of the slope)
+    hatch_step = 0.25
+    hatch_short = 0.5
     # the start end (cut slope extension) params live in ditch_core CONFIG.cut_* (shared with ditch_04)
 
 

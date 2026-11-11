@@ -7,6 +7,7 @@
     "inf_mdt_axis":   { "color": 1, "lineweight": "default", "linetype": "CENTER" },
     "inf_mdt_bottom": { "color": 6, "lineweight": 0.3, "linetype": "Continuous" },
     "inf_mdt_top":    { "color": 7, "lineweight": 0.5, "linetype": "Continuous" },
-    "inf_mdt_apron":  { "color": 3, "lineweight": 0.5, "linetype": "Continuous" }
+    "inf_mdt_apron":  { "color": 3, "lineweight": 0.5, "linetype": "Continuous" },
+    "inf_mdt_hatch":  { "color": 8, "lineweight": "default", "linetype": "Continuous" }
   }
 }

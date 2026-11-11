@@ -30,6 +30,7 @@ from .layers import ensure_filter, ensure_layer, ensure_layers
 from .trench_math import (
     AxisPath,
     bottom_start,
+    hachures,
     daylight_offset,
     fit_cut_slope,
     sample_params,
@@ -43,6 +44,7 @@ _LOG_PREFIX = "draw_cross_trench"
 _PREFIX = "inf_mdt_"
 _AXIS, _BOTTOM, _TOP = "inf_mdt_axis", "inf_mdt_bottom", "inf_mdt_top"
 _APRON = "inf_mdt_apron"
+_HATCH = "inf_mdt_hatch"
 
 P3 = tuple[float, float, float]
 # ditch_04 sources: main ditch, connector down the fill slope, apron at its foot (same trasse suffix)
@@ -308,6 +310,15 @@ class CrossTrenchDrawer:
         axis_pts = [(xs, ys, zs)] + [p for p, c in zip(path.pts, path.cum) if c > t0]
         self._pl(axis_pts, axis_layer, ms, tx)
 
+        # бергштрихи on both side slopes (from the bottom start on; the toe -> t0 stretch is the end face)
+        hatch_layer = self._layer(_HATCH, trasse, db, tx)
+        n_ticks = 0
+        for tops, bots in ((left, b_left), (right, b_right)):
+            pairs = list(zip(tops[n_pre:], bots[1:] if n_pre else bots))
+            for a, b in hachures(pairs, TRENCH.hatch_step, TRENCH.hatch_short):
+                self._pl([a, b], hatch_layer, ms, tx)
+                n_ticks += 1
+
         apron_note = "no apron"
         if apron is not None:
             self._draw_apron(apron, elev, self._layer(_APRON, trasse, db, tx), ms, tx)
@@ -315,7 +326,7 @@ class CrossTrenchDrawer:
 
         log(
             f"  ditch {i} ({trasse}): L={path.length:.2f} {start_note}; depth at the бровка насыпи "
-            f"{d_join:.2f}; {conn_note}; {apron_note}; half-top min={min(widths):.2f} "
+            f"{d_join:.2f}; {conn_note}; {apron_note}; {n_ticks} hachures; half-top min={min(widths):.2f} "
             f"max={max(widths):.2f} samples={len(left)}"
             + (f" not-ok={bad}" if bad else "")
         )

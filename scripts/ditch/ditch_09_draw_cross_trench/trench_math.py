@@ -64,6 +64,44 @@ def daylight_offset(
     return w_max, "w_max"
 
 
+def hachures(
+    pairs: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
+    step: float,
+    short_frac: float,
+) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
+    """Slope ticks (бергштрихи) for one side: `pairs` = consecutive cross-sections (бровка point,
+    bottom-edge point). A tick every `step` m of plan length along the бровка, from the бровка toward
+    the bottom edge, alternating full length and `short_frac` of it (first one full)."""
+    ticks: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
+    if len(pairs) < 2:
+        return ticks
+    k = 0
+    next_s = 0.0
+    run = 0.0
+    for (ta, ba), (tb, bb) in zip(pairs, pairs[1:]):
+        seg = math.hypot(tb[0] - ta[0], tb[1] - ta[1])
+        while seg > 1e-9 and next_s <= run + seg + 1e-9:
+            f = (next_s - run) / seg
+            top = _lerp(ta, tb, f)
+            bot = _lerp(ba, bb, f)
+            frac = 1.0 if k % 2 == 0 else short_frac
+            ticks.append((top, _lerp(top, bot, frac)))
+            k += 1
+            next_s += step
+        run += seg
+    return ticks
+
+
+def _lerp(
+    a: tuple[float, float, float], b: tuple[float, float, float], f: float
+) -> tuple[float, float, float]:
+    return (
+        a[0] + (b[0] - a[0]) * f,
+        a[1] + (b[1] - a[1]) * f,
+        a[2] + (b[2] - a[2]) * f,
+    )
+
+
 def sample_params(length: float, step: float) -> list[float]:
     """Distances 0..length every `step`, both ends included (a short tail is kept, not merged)."""
     if length <= 0.0:
