@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import glob
+import math
 import os
 import traceback
 from typing import Any, Optional
@@ -41,8 +42,21 @@ _LOG_PREFIX = "draw_cross_trench"
 # trasse and the volume refresh / reports would pick the trench lines up.
 _PREFIX = "inf_mdt_"
 _AXIS, _BOTTOM, _TOP = "inf_mdt_axis", "inf_mdt_bottom", "inf_mdt_top"
+_APRON = "inf_mdt_apron"
 
 P3 = tuple[float, float, float]
+# ditch_04 sources: main ditch, connector down the fill slope, apron at its foot (same trasse suffix)
+_CONNECTOR, _KILLER = "inf_md_connector", "inf_md_killer"
+_SOURCES = (CROSS_DITCH_LAYER, _CONNECTOR, _KILLER)
+_JOIN_TOL = 0.05  # m, a connector / apron belongs to the ditch whose end it starts at
+
+
+def _starting_at(lines: list[list[P3]], p: P3) -> Optional[list[P3]]:
+    """The line whose first vertex is within _JOIN_TOL of p (plan), else None."""
+    for pts in lines:
+        if math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) <= _JOIN_TOL:
+            return pts
+    return None
 
 
 def _trim_logs(keep: int = 10) -> None:
@@ -93,7 +107,9 @@ class CrossTrenchDrawer:
                     ms = tx.GetObject(db.CurrentSpaceId, OpenMode.ForWrite)
 
                     purged = 0
-                    ditches: list[tuple[str, list[P3]]] = []
+                    found: dict[str, list[tuple[str, list[P3]]]] = {
+                        b: [] for b in _SOURCES
+                    }
                     for oid in ms:
                         ent = tx.GetObject(oid, OpenMode.ForRead)
                         layer = ent.Layer
@@ -104,25 +120,37 @@ class CrossTrenchDrawer:
                             continue
                         if not isinstance(ent, Polyline3d):
                             continue
-                        trasse = trasse_for_layer(layer, CROSS_DITCH_LAYER)
-                        if trasse is None:
-                            continue
-                        pts = [
-                            (v.Position.X, v.Position.Y, v.Position.Z)
-                            for v in (
-                                tx.GetObject(vid, OpenMode.ForRead) for vid in ent
-                            )
-                            if isinstance(v, PolylineVertex3d)
-                        ]
-                        if len(pts) >= 2:
-                            ditches.append((trasse, pts))
+                        for base in _SOURCES:
+                            trasse = trasse_for_layer(layer, base)
+                            if trasse is None:
+                                continue
+                            pts = [
+                                (v.Position.X, v.Position.Y, v.Position.Z)
+                                for v in (
+                                    tx.GetObject(vid, OpenMode.ForRead) for vid in ent
+                                )
+                                if isinstance(v, PolylineVertex3d)
+                            ]
+                            if len(pts) >= 2:
+                                found[base].append((trasse, pts))
+                            break
+                    ditches = found[CROSS_DITCH_LAYER]
+                    connectors = [p for _, p in found[_CONNECTOR]]
+                    aprons = [p for _, p in found[_KILLER]]
                     log(
-                        f"purged {purged} previous trench entities; {len(ditches)} ditch line(s) found"
+                        f"purged {purged} previous trench entities; {len(ditches)} ditch line(s), "
+                        f"{len(connectors)} connector(s), {len(aprons)} apron(s) found"
                     )
 
                     for i, (trasse, pts) in enumerate(ditches, 1):
                         try:
-                            if self._draw_one(i, trasse, pts, surface, ms, db, tx):
+                            conn = _starting_at(connectors, pts[-1])
+                            apron = _starting_at(
+                                aprons, conn[-1] if conn is not None else pts[-1]
+                            )
+                            if self._draw_one(
+                                i, trasse, pts, conn, apron, surface, ms, db, tx
+                            ):
                                 drawn += 1
                         except _ANY_ERROR as e:
                             errors.append(f"ditch {i}: {e}")
@@ -151,6 +179,8 @@ class CrossTrenchDrawer:
         i: int,
         trasse: str,
         pts: list[P3],
+        conn: Optional[list[P3]],
+        apron: Optional[list[P3]],
         surface: Any,
         ms: Any,
         db: Any,
@@ -199,15 +229,20 @@ class CrossTrenchDrawer:
 
         left: list[P3] = []
         right: list[P3] = []
+        b_left: list[P3] = []
+        b_right: list[P3] = []
         widths: list[float] = []
         bad: dict[str, int] = {}
-        for s in sample_params(path.length - t_top, TRENCH.sample_step):
-            x, y, z, ux, uy = axis(t_top + s)
+
+        def section(
+            x: float, y: float, z: float, ux: float, uy: float, hb: float
+        ) -> None:
+            """One cross-section: bottom (z, half width hb) -> both бровки + both bottom edges."""
             nx, ny = -uy, ux
-            for side, out in ((1.0, left), (-1.0, right)):
+            for side, out, b_out in ((1.0, left, b_left), (-1.0, right, b_right)):
                 w, st = daylight_offset(
                     z,
-                    half_b,
+                    hb,
                     m,
                     lambda w, side=side: elev(x + side * nx * w, y + side * ny * w),
                     TRENCH.w_max,
@@ -216,41 +251,97 @@ class CrossTrenchDrawer:
                 if st != "ok":
                     bad[st] = bad.get(st, 0) + 1
                 px, py = x + side * nx * w, y + side * ny * w
-                out.append(
-                    (px, py, elev(px, py) if st == "ok" else z + (w - half_b) / m)
-                )
+                out.append((px, py, elev(px, py) if st == "ok" else z + (w - hb) / m))
+                b_out.append((x + side * nx * hb, y + side * ny * hb, z))
                 widths.append(w)
 
+        # main ditch (in the trasse): bottom = the ditch_04 line; samples before t0 (between the toe and the
+        # bottom start) use the extended line -- only their бровки are kept, the bottom starts at t0
+        stations = [
+            t_top + s for s in sample_params(path.length - t_top, TRENCH.sample_step)
+        ]
+        for t in stations:
+            section(*axis(t), half_b)
         xs, ys, zs, uxs, uys = axis(t0)
-        nxs, nys = -uys, uxs
-        x1, y1, z1, ux1, uy1 = path.at(path.length)
-        nx1, ny1 = -uy1, ux1
+        n_pre = sum(1 for t in stations if t < t0 - 1e-9)
+        if n_pre:
+            nxs, nys = -uys, uxs
+            b_left[:n_pre] = [(xs + nxs * half_b, ys + nys * half_b, zs)]
+            b_right[:n_pre] = [(xs - nxs * half_b, ys - nys * half_b, zs)]
+        x1, y1, z1, _, _ = path.at(path.length)
+        dep1 = elev(x1, y1)
+        d_join = (dep1 - z1) if dep1 is not None else CONFIG.ditch_depth
+
+        # connector down the fill slope: bottom = slope surface - depth, depth d_join -> depth_end and
+        # bottom width -> bottom_w_end linearly along it
+        conn_note = "no connector"
+        if conn is not None:
+            cpath = AxisPath(conn)
+            n_off = 0
+            for s in sample_params(cpath.length, TRENCH.sample_step)[1:]:
+                f = s / cpath.length
+                x, y, z_line, ux, uy = cpath.at(s)
+                zg = elev(x, y)
+                if zg is None:
+                    n_off += 1
+                d = d_join + (TRENCH.depth_end - d_join) * f
+                hb = 0.5 * (
+                    TRENCH.bottom_w + (TRENCH.bottom_w_end - TRENCH.bottom_w) * f
+                )
+                section(x, y, (zg - d) if zg is not None else z_line, ux, uy, hb)
+            conn_note = (
+                f"connector L={cpath.length:.2f} depth {d_join:.2f}->{TRENCH.depth_end}"
+                + (f" ({n_off} off-surface samples on the line)" if n_off else "")
+            )
 
         top_layer = self._layer(_TOP, trasse, db, tx)
         bot_layer = self._layer(_BOTTOM, trasse, db, tx)
         axis_layer = self._layer(_AXIS, trasse, db, tx)
         # бровки: right top edge (end -> toe) -> across the toe line -> left top edge (toe -> end)
         self._pl(list(reversed(right)) + left, top_layer, ms, tx)
-        b_l0 = (xs + nxs * half_b, ys + nys * half_b, zs)
-        b_r0 = (xs - nxs * half_b, ys - nys * half_b, zs)
-        b_l1 = (x1 + nx1 * half_b, y1 + ny1 * half_b, z1)
-        b_r1 = (x1 - nx1 * half_b, y1 - ny1 * half_b, z1)
-        self._pl([b_r1, b_r0, b_l0, b_l1], bot_layer, ms, tx)
+        # bottom edges joined across the bottom start
+        self._pl(list(reversed(b_right)) + b_left, bot_layer, ms, tx)
         if t0 > t_top + 1e-3:
             # end face edges: bottom corners up the extended cut slope to the toe-line corners
-            self._pl([b_l0, left[0]], bot_layer, ms, tx)
-            self._pl([b_r0, right[0]], bot_layer, ms, tx)
+            self._pl([b_left[0], left[0]], bot_layer, ms, tx)
+            self._pl([b_right[0], right[0]], bot_layer, ms, tx)
         axis_pts = [(xs, ys, zs)] + [p for p, c in zip(path.pts, path.cum) if c > t0]
         self._pl(axis_pts, axis_layer, ms, tx)
 
-        dep1 = elev(x1, y1)
+        apron_note = "no apron"
+        if apron is not None:
+            self._draw_apron(apron, elev, self._layer(_APRON, trasse, db, tx), ms, tx)
+            apron_note = "apron"
+
         log(
-            f"  ditch {i} ({trasse}): L={path.length:.2f} {start_note}; depth end="
-            f"{(dep1 - z1) if dep1 is not None else float('nan'):.2f} "
-            f"half-top min={min(widths):.2f} max={max(widths):.2f} "
-            f"samples={len(left)}" + (f" not-ok={bad}" if bad else "")
+            f"  ditch {i} ({trasse}): L={path.length:.2f} {start_note}; depth at the бровка насыпи "
+            f"{d_join:.2f}; {conn_note}; {apron_note}; half-top min={min(widths):.2f} "
+            f"max={max(widths):.2f} samples={len(left)}"
+            + (f" not-ok={bad}" if bad else "")
         )
         return True
+
+    def _draw_apron(
+        self, apron: list[P3], elev: Any, layer: str, ms: Any, tx: Any
+    ) -> None:
+        """End apron as a closed trapezoid in plan on the surface: apron_w_near at the near end (where
+        the trench lands), apron_w_far at the far end."""
+        (xa, ya, za), (xb, yb, zb) = apron[0], apron[-1]
+        length = math.hypot(xb - xa, yb - ya)
+        if length <= 1e-6:
+            return
+        nx, ny = -(yb - ya) / length, (xb - xa) / length
+        corners = []
+        for (x, y, z), hw, sides in (
+            ((xa, ya, za), TRENCH.apron_w_near / 2.0, (1.0, -1.0)),
+            ((xb, yb, zb), TRENCH.apron_w_far / 2.0, (-1.0, 1.0)),
+        ):
+            for side in sides:
+                px, py = x + side * nx * hw, y + side * ny * hw
+                pz = elev(px, py)
+                corners.append((px, py, pz if pz is not None else z))
+        pl = self._pl(corners, layer, ms, tx)
+        pl.Closed = True
 
     def _layer(self, base: str, trasse: str, db: Any, tx: Any) -> str:
         name = layer_for_trasse(base, trasse)

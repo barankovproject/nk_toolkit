@@ -11,6 +11,14 @@ class TrenchParams:
     sample_step = 0.5  # m along the axis between бровка samples
     w_max = 5.0  # m, max half-width searched for the daylight
     scan = 0.05  # m, outward scan step before bisection
+    # Down the fill slope (connector, ditch_04 inf_md_connector_*): depth -> depth_end, bottom -> bottom_w_end
+    # linearly over the connector (scheme: 400 -> 300 deep, 400 -> 600 bottom, top stays 1.2); bottom
+    # = slope surface - depth. ГСИ goes under this surface by its thickness (not drawn).
+    depth_end = 0.3
+    bottom_w_end = 0.6
+    # End apron (ditch_04 inf_md_killer_*): trapezoid in plan, near width -> far width, on the surface
+    apron_w_near = 1.2
+    apron_w_far = 2.0
     # the start end (cut slope extension) params live in ditch_core CONFIG.cut_* (shared with ditch_04)
 
 
