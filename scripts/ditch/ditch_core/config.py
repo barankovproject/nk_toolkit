@@ -96,7 +96,7 @@ CONFIG = CrossDitchParams(
 # Human canal label (e.g. "1а") written into every ditch property set so each
 # ditch records which canal it belongs to. Used as the DEFAULT trasse for ditches
 # drawn on a base ditch layer (no suffix); see trasse_for_layer below.
-CANAL = "1a"
+CANAL = "1С"
 
 # Cross-ditch base layer (the main run; the refresh derives the trasse from its
 # suffix the same way it does for the longitudinal SOURCE_LAYER).
