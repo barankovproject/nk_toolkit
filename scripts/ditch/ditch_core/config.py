@@ -88,6 +88,8 @@ class CrossDitchParams:
 CONFIG = CrossDitchParams(
     alignment_name="Трасса 1С",
     surface_name="1С коридор 5",
+    # Arhyz trench scheme (type 1): depth 0.4 -> top 1.2 with bottom 0.4 and 1:1 slopes (ditch_09)
+    ditch_depth=0.4,
     # ~20 ‰ target (user 2026-11-11): narrow band around 0.02 instead of the 0.02-0.04 default
     slope_min=0.018,
     slope_max=0.022,
