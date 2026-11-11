@@ -41,8 +41,8 @@ over `cut_max_shift` or with no cut slope behind leave the start at the бров
 **Connector + apron straight down the fill slope** (2026-11-11, `killer.build_killer_fall`,
 `CONFIG.connector_along_fall_line`): the main ditch ends at its бровка насыпи end (`ditch.bot`, not
 extended); there the axis bends and the connector runs along the trasse normal toward the fill side
-(station of the бровка point) to the подошва (surface edge), the apron is centred on the подошва along
-the same direction. A подошва within `killer_half` of the бровка -> no connector. False = the old
+(station of the бровка point) to the подошва (surface edge), the apron starts at the подошва and runs `apron_len` (1.0) past it along
+the same direction. A подошва within 0.1 m of the бровка -> no connector. False = the old
 connector on the extended skewed line (`build_killer`), still used by the legacy `ditch_core` builder.
 
 ## Step 6 — one command

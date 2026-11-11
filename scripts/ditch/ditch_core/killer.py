@@ -82,11 +82,12 @@ def build_killer_fall(
     """Connector + apron turned down the fill slope (Arhyz scheme, user 2026-11-11): the main ditch
     ends at its бровка насыпи end `bot`; there the axis bends and the connector runs along `fall` (unit
     plan direction straight down the откос насыпи, i.e. the trasse normal toward the fill side) to the
-    подошва, the apron is centred on the подошва along the same direction.
+    подошва; the apron starts AT the подошва and runs cfg.apron_len beyond it along the same direction
+    (scheme: the 1.2 -> 2.0 trapezoid lies past the toe, on the natural ground).
 
-    connector_top = bot (the ditch is not extended); near / far = apron ends on the SURFACE at the
-    подошва level. A подошва closer than killer_half to the бровка -> no connector, the ditch joins the
-    apron directly (near = bot). None when the surface ends right at the бровка (no откос).
+    connector_top = bot (the ditch is not extended); near = the подошва, far = apron_len past it, both
+    at the подошва level. A подошва within 0.1 m of the бровка -> no connector (near = bot). None when
+    the surface ends right at the бровка (no откос).
     """
     fx, fy = fall
     foot = _surface_foot(
@@ -97,16 +98,14 @@ def build_killer_fall(
     s_foot, z_foot = foot
     if s_foot < 1e-3:
         return None
-    half = cfg.killer_half
-    s_near = s_foot - half
 
     def pt(s: float, z: float) -> tuple[float, float, float]:
         return (bot[0] + fx * s, bot[1] + fy * s, z)
 
-    far = pt(s_foot + half, z_foot)
-    if s_near <= 0.1:
+    far = pt(s_foot + cfg.apron_len, z_foot)
+    if s_foot <= 0.1:
         return Killer(bot, bot, far, has_connector=False)
-    return Killer(bot, pt(s_near, z_foot), far, has_connector=True)
+    return Killer(bot, pt(s_foot, z_foot), far, has_connector=True)
 
 
 def build_killer(

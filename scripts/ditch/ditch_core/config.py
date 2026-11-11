@@ -88,6 +88,8 @@ class CrossDitchParams:
     # scheme): the axis bends at the бровка насыпи and goes along the trasse normal toward the fill side.
     # False = the old connector on the extended skewed ditch line (build_killer).
     connector_along_fall_line: bool = True
+    # build_killer_fall apron: starts at the подошва, apron_len m long past it (scheme 1.2 -> 2.0 trapezoid)
+    apron_len: float = 1.0
     cut_probe: float = 6.0
     cut_step: float = 0.25
     cut_fit_len: float = 2.0
