@@ -1,0 +1,11 @@
+{
+  "filter": {
+    "name": "Cross Ditch Trench",
+    "expr": "NAME == \"inf_mdt_*\""
+  },
+  "layers": {
+    "inf_mdt_axis":   { "color": 1, "lineweight": "default", "linetype": "CENTER" },
+    "inf_mdt_bottom": { "color": 6, "lineweight": 0.3, "linetype": "Continuous" },
+    "inf_mdt_top":    { "color": 7, "lineweight": 0.5, "linetype": "Continuous" }
+  }
+}
