@@ -16,12 +16,23 @@ from Autodesk.AutoCAD.DatabaseServices import (
 )
 from Autodesk.AutoCAD.Geometry import Point3d, Point3dCollection
 
-from ditch_core.config import CONFIG, CROSS_DITCH_LAYER, layer_for_trasse, trasse_for_layer
+from ditch_core.config import (
+    CONFIG,
+    CROSS_DITCH_LAYER,
+    layer_for_trasse,
+    trasse_for_layer,
+)
 from ditch_core.selection import find_alignment_and_surface
 
 from .config import TRENCH
 from .layers import ensure_filter, ensure_layer, ensure_layers
-from .trench_math import AxisPath, daylight_offset, sample_params
+from .trench_math import (
+    AxisPath,
+    bottom_start,
+    daylight_offset,
+    fit_cut_slope,
+    sample_params,
+)
 
 _ANY_ERROR = (Exception, System.Exception)
 _LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
@@ -98,12 +109,16 @@ class CrossTrenchDrawer:
                             continue
                         pts = [
                             (v.Position.X, v.Position.Y, v.Position.Z)
-                            for v in (tx.GetObject(vid, OpenMode.ForRead) for vid in ent)
+                            for v in (
+                                tx.GetObject(vid, OpenMode.ForRead) for vid in ent
+                            )
                             if isinstance(v, PolylineVertex3d)
                         ]
                         if len(pts) >= 2:
                             ditches.append((trasse, pts))
-                    log(f"purged {purged} previous trench entities; {len(ditches)} ditch line(s) found")
+                    log(
+                        f"purged {purged} previous trench entities; {len(ditches)} ditch line(s) found"
+                    )
 
                     for i, (trasse, pts) in enumerate(ditches, 1):
                         try:
@@ -154,12 +169,40 @@ class CrossTrenchDrawer:
             except _ANY_ERROR:
                 return None
 
+        # axis coordinate t: 0 = ditch_04 start, + into the trasse; t < 0 extrapolates the first segment
+        x0, y0, z0, ux0, uy0 = path.at(0.0)
+        probe = min(1.0, path.length)
+        g0 = (z0 - path.at(probe)[2]) / probe  # bottom fall per m along +t
+
+        def axis(t: float) -> tuple[float, float, float, float, float]:
+            if t >= 0.0:
+                return path.at(t)
+            return x0 + ux0 * t, y0 + uy0 * t, z0 - g0 * t, ux0, uy0
+
+        # start end: the trasse cut slope behind the start, extended down to the bottom
+        prof = [
+            (d, elev(x0 - ux0 * d, y0 - uy0 * d))
+            for d in sample_params(TRENCH.cut_probe, TRENCH.cut_step)
+        ]
+        cut = fit_cut_slope(prof, TRENCH.cut_steep, TRENCH.cut_fit_len)
+        if cut is not None:
+            d_toe, zp0, k = cut
+            t0 = bottom_start(zp0, k, z0, g0)
+            t0 = max(-TRENCH.cut_probe, min(path.length - TRENCH.sample_step, t0))
+            t_top = min(-d_toe, t0)  # top outline closes across the toe line
+            start_note = f"cut slope 1:{1.0 / k:.2f} toe {d_toe:.2f} back, bottom starts at t={t0:+.2f}"
+        else:
+            t0 = t_top = 0.0
+            start_note = (
+                "no cut slope behind the start -- square end at the ditch_04 start"
+            )
+
         left: list[P3] = []
         right: list[P3] = []
         widths: list[float] = []
         bad: dict[str, int] = {}
-        for s in sample_params(path.length, TRENCH.sample_step):
-            x, y, z, ux, uy = path.at(s)
+        for s in sample_params(path.length - t_top, TRENCH.sample_step):
+            x, y, z, ux, uy = axis(t_top + s)
             nx, ny = -uy, ux
             for side, out in ((1.0, left), (-1.0, right)):
                 w, st = daylight_offset(
@@ -173,43 +216,38 @@ class CrossTrenchDrawer:
                 if st != "ok":
                     bad[st] = bad.get(st, 0) + 1
                 px, py = x + side * nx * w, y + side * ny * w
-                out.append((px, py, elev(px, py) if st == "ok" else z + (w - half_b) / m))
+                out.append(
+                    (px, py, elev(px, py) if st == "ok" else z + (w - half_b) / m)
+                )
                 widths.append(w)
 
-        # start tip at the cut slope: end slope 1:m along -u, its top edge has the bottom width
-        x0, y0, z0, ux, uy = path.at(0.0)
-        d, st0 = daylight_offset(
-            z0, 0.0, m, lambda d: elev(x0 - ux * d, y0 - uy * d), TRENCH.w_max, TRENCH.scan
-        )
-        nx, ny = -uy, ux
-        tip = []
-        for side in (1.0, -1.0):
-            px = x0 - ux * d + side * nx * half_b
-            py = y0 - uy * d + side * ny * half_b
-            pz = elev(px, py)
-            tip.append((px, py, pz if pz is not None else z0 + d / m))
+        xs, ys, zs, uxs, uys = axis(t0)
+        nxs, nys = -uys, uxs
         x1, y1, z1, ux1, uy1 = path.at(path.length)
         nx1, ny1 = -uy1, ux1
 
         top_layer = self._layer(_TOP, trasse, db, tx)
         bot_layer = self._layer(_BOTTOM, trasse, db, tx)
         axis_layer = self._layer(_AXIS, trasse, db, tx)
-        # бровки: right top edge (end -> start) -> tip -> left top edge (start -> end), one polyline
-        self._pl(list(reversed(right)) + [tip[1], tip[0]] + left, top_layer, ms, tx)
-        b_l0 = (x0 + nx * half_b, y0 + ny * half_b, z0)
-        b_r0 = (x0 - nx * half_b, y0 - ny * half_b, z0)
+        # бровки: right top edge (end -> toe) -> across the toe line -> left top edge (toe -> end)
+        self._pl(list(reversed(right)) + left, top_layer, ms, tx)
+        b_l0 = (xs + nxs * half_b, ys + nys * half_b, zs)
+        b_r0 = (xs - nxs * half_b, ys - nys * half_b, zs)
         b_l1 = (x1 + nx1 * half_b, y1 + ny1 * half_b, z1)
         b_r1 = (x1 - nx1 * half_b, y1 - ny1 * half_b, z1)
         self._pl([b_r1, b_r0, b_l0, b_l1], bot_layer, ms, tx)
-        self._pl(list(path.pts), axis_layer, ms, tx)
+        if t0 > t_top + 1e-3:
+            # end face edges: bottom corners up the extended cut slope to the toe-line corners
+            self._pl([b_l0, left[0]], bot_layer, ms, tx)
+            self._pl([b_r0, right[0]], bot_layer, ms, tx)
+        axis_pts = [(xs, ys, zs)] + [p for p, c in zip(path.pts, path.cum) if c > t0]
+        self._pl(axis_pts, axis_layer, ms, tx)
 
-        dep0 = elev(x0, y0)
         dep1 = elev(x1, y1)
         log(
-            f"  ditch {i} ({trasse}): L={path.length:.2f} depth start="
-            f"{(dep0 - z0) if dep0 is not None else float('nan'):.2f} end="
+            f"  ditch {i} ({trasse}): L={path.length:.2f} {start_note}; depth end="
             f"{(dep1 - z1) if dep1 is not None else float('nan'):.2f} "
-            f"half-top min={min(widths):.2f} max={max(widths):.2f} tip={d:.2f}({st0}) "
+            f"half-top min={min(widths):.2f} max={max(widths):.2f} "
             f"samples={len(left)}" + (f" not-ok={bad}" if bad else "")
         )
         return True

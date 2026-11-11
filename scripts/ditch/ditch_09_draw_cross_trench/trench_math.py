@@ -62,6 +62,51 @@ def daylight_offset(
     return w_max, "w_max"
 
 
+def fit_cut_slope(
+    profile: list[tuple[float, Optional[float]]],
+    steep: float,
+    fit_len: float,
+) -> Optional[tuple[float, float, float]]:
+    """Trasse cut slope behind the ditch start, from a ground profile [(d, z)] sampled along -u
+    (d >= 0 = distance back from the start into the cut, ascending).
+
+    Toe = first sample whose next segment rises at >= `steep`; the slope k (rise per plan m along the
+    ditch direction) is the least-squares fit over [d_toe, d_toe + fit_len] while it stays steep.
+    Returns (d_toe, z_plane0, k) or None when no cut slope is found; the fitted plane is
+    z(d) = z_plane0 + k*d, i.e. z_plane0 is its height above the ditch start (d = 0).
+    """
+    pts = [(d, z) for d, z in profile if z is not None]
+    for i in range(len(pts) - 1):
+        d0, z0 = pts[i]
+        d1, z1 = pts[i + 1]
+        if d1 > d0 and (z1 - z0) / (d1 - d0) >= steep:
+            fit = [(d0, z0)]
+            for j in range(i + 1, len(pts)):
+                dj, zj = pts[j]
+                dp, zp = pts[j - 1]
+                if dj - d0 > fit_len + 1e-9 or (zj - zp) / (dj - dp) < steep:
+                    break
+                fit.append((dj, zj))
+            n = len(fit)
+            md = sum(p[0] for p in fit) / n
+            mz = sum(p[1] for p in fit) / n
+            sdd = sum((p[0] - md) ** 2 for p in fit)
+            if (
+                sdd <= 0.0
+            ):  # fit_len shorter than one sample step: the first steep segment alone
+                k = (z1 - z0) / (d1 - d0)
+                return d0, z0 - k * d0, k
+            k = sum((p[0] - md) * (p[1] - mz) for p in fit) / sdd
+            return d0, mz - k * md, k
+    return None
+
+
+def bottom_start(z_plane0: float, k: float, z_a: float, g: float) -> float:
+    """Axis coordinate t (+ = into the trasse) where the cut-slope plane z_plane0 - k*t meets the
+    trench bottom z_a - g*t (g = bottom fall per m along +t)."""
+    return (z_plane0 - z_a) / (k - g)
+
+
 def sample_params(length: float, step: float) -> list[float]:
     """Distances 0..length every `step`, both ends included (a short tail is kept, not merged)."""
     if length <= 0.0:

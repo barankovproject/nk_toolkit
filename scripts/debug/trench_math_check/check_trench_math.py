@@ -6,9 +6,17 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(_HERE, "..", "..", "ditch", "ditch_09_draw_cross_trench"))
+sys.path.insert(
+    0, os.path.join(_HERE, "..", "..", "ditch", "ditch_09_draw_cross_trench")
+)
 
-from trench_math import AxisPath, daylight_offset, sample_params  # noqa: E402
+from trench_math import (  # noqa: E402
+    AxisPath,
+    bottom_start,
+    daylight_offset,
+    fit_cut_slope,
+    sample_params,
+)
 
 lines: list[str] = []
 fails = 0
@@ -41,6 +49,33 @@ w, st = daylight_offset(99.6, 0.2, 1.0, lambda w: 100.0 if w <= 0.4 else None, 5
 lines.append(f"off-surface status: {st} w={w:.3f}")
 fails += 0 if st == "off_surface" else 1
 
+
+# cut slope 1:1.5 starting 0.5 m behind the start, flat trasse at 100.4 (start bottom 100.0, depth 0.4)
+def ground(d: float) -> float:
+    return 100.4 + max(0.0, d - 0.5) / 1.5
+
+
+prof = [(d, ground(d)) for d in sample_params(6.0, 0.25)]
+cut = fit_cut_slope(prof, 0.3, 2.0)
+lines.append(f"cut fit: {cut}")
+assert cut is not None
+d_toe, zp0, k = cut
+check("toe distance", d_toe, 0.5)
+check("cut k", k, 1 / 1.5)
+check("plane height at start", zp0, 100.4 - 0.5 / 1.5)
+# bottom 100.0 at t=0 falling 0.02/m: the extended slope meets it at (zp0 - 100) / (k - 0.02)
+t0 = bottom_start(zp0, k, 100.0, 0.02)
+check("bottom start t0", t0, (100.4 - 0.5 / 1.5 - 100.0) / (1 / 1.5 - 0.02))
+lines.append(
+    f"  -> bottom starts {t0:.3f} m into the trasse, toe {d_toe:.2f} m behind the start"
+)
+# no cut slope
+check(
+    "no cut -> None",
+    0.0 if fit_cut_slope([(d, 100.0) for d in (0, 1, 2)], 0.3, 2.0) is None else 1.0,
+    0.0,
+)
+
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)
@@ -54,6 +89,8 @@ lines.append(f"samples 1.2/0.5: {[round(v, 3) for v in s]}")
 
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)
-with open(os.path.join(_HERE, "logs", "check_trench_math.log"), "w", encoding="utf-8") as f:
+with open(
+    os.path.join(_HERE, "logs", "check_trench_math.log"), "w", encoding="utf-8"
+) as f:
     f.write("\n".join(lines) + "\n")
 print("\n".join(lines))
