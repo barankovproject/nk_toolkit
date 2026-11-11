@@ -18,7 +18,7 @@ from civil.alignment import AlignmentWrapper
 from ditch_core.cut_start import cut_start_offset
 from ditch_core.ditch_solver import solve_ditch
 from ditch_core.geometry import consistent_neighbour_sign
-from ditch_core.killer import build_killer
+from ditch_core.killer import build_killer, build_killer_fall
 from ditch_core.property_sets import ensure_cd_psd, ensure_part_psd, tag_ditch, tag_part
 
 from ditch_core.config import CANAL, CONFIG, layer_for_trasse
@@ -306,13 +306,16 @@ class MarkedDitchBuilder:
                 and ditch.scarp_end is not None
                 and ditch.scarp_end > 0.0
             )
-            killer = (
-                None
-                if both_cut
-                else build_killer(
+            if both_cut:
+                killer = None
+            elif CONFIG.connector_along_fall_line:
+                killer = build_killer_fall(
+                    surface, ditch.bot, self._fall_dir(align_w, sta, ditch.bot), CONFIG
+                )
+            else:
+                killer = build_killer(
                     surface, cx, cy, ditch.top, ditch.bot, CONFIG.ditch_depth, CONFIG
                 )
-            )
             # ditch ends at the connector top when the apron is built, else бровка
             ditch_end = killer.connector_top if killer is not None else ditch.bot
             length_2d = math.hypot(
@@ -399,6 +402,19 @@ class MarkedDitchBuilder:
                 f"{no_bank} edge-end, {off_surface} skipped"
             )
         return count - len(existing)  # number of NEW ditches drawn this run
+
+    def _fall_dir(
+        self, align_w: Any, sta: float, bot: tuple[float, float, float]
+    ) -> tuple[float, float]:
+        """Plan direction straight down the fill slope at the ditch end: the trasse normal (at the
+        station of the бровка point; the откос runs parallel to the trasse) pointing to the fill side."""
+        so = align_w.station_offset_at(bot[0], bot[1])
+        s = so[0] if so is not None else sta
+        nx, ny = align_w.cross_axis_at(s)
+        cx, cy = align_w.xy_at(s)
+        if (bot[0] - cx) * nx + (bot[1] - cy) * ny < 0.0:
+            nx, ny = -nx, -ny
+        return nx, ny
 
     def _start_at_cut(self, surface: Any, ditch: Any) -> tuple[Any, str]:
         """Move the ditch start along the ditch line to where the trasse cut slope, extended down,

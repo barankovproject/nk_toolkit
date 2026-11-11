@@ -73,6 +73,42 @@ def _surface_foot(
     return (lo_s, lo_z)
 
 
+def build_killer_fall(
+    surface: Any,
+    bot: tuple[float, float, float],
+    fall: tuple[float, float],
+    cfg: Any,
+) -> Optional[Killer]:
+    """Connector + apron turned down the fill slope (Arhyz scheme, user 2026-11-11): the main ditch
+    ends at its бровка насыпи end `bot`; there the axis bends and the connector runs along `fall` (unit
+    plan direction straight down the откос насыпи, i.e. the trasse normal toward the fill side) to the
+    подошва, the apron is centred on the подошва along the same direction.
+
+    connector_top = bot (the ditch is not extended); near / far = apron ends on the SURFACE at the
+    подошва level. A подошва closer than killer_half to the бровка -> no connector, the ditch joins the
+    apron directly (near = bot). None when the surface ends right at the бровка (no откос).
+    """
+    fx, fy = fall
+    foot = _surface_foot(
+        surface, bot[0], bot[1], fx, fy, cfg.sample_step, cfg.max_reach
+    )
+    if foot is None:
+        return None
+    s_foot, z_foot = foot
+    if s_foot < 1e-3:
+        return None
+    half = cfg.killer_half
+    s_near = s_foot - half
+
+    def pt(s: float, z: float) -> tuple[float, float, float]:
+        return (bot[0] + fx * s, bot[1] + fy * s, z)
+
+    far = pt(s_foot + half, z_foot)
+    if s_near <= 0.1:
+        return Killer(bot, bot, far, has_connector=False)
+    return Killer(bot, pt(s_near, z_foot), far, has_connector=True)
+
+
 def build_killer(
     surface: Any,
     cx: float,

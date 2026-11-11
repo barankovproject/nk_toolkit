@@ -84,6 +84,10 @@ class CrossDitchParams:
     # cut_step m, steeper than scarp_min_slope, fitted over cut_fit_len m. The shift is capped at
     # cut_max_shift m either way. False = start at the solved бровка as before.
     start_on_cut_extension: bool = True
+    # Connector + apron straight down the fill slope (killer.build_killer_fall, user 2026-11-11, Arhyz
+    # scheme): the axis bends at the бровка насыпи and goes along the trasse normal toward the fill side.
+    # False = the old connector on the extended skewed ditch line (build_killer).
+    connector_along_fall_line: bool = True
     cut_probe: float = 6.0
     cut_step: float = 0.25
     cut_fit_len: float = 2.0
