@@ -29,6 +29,7 @@ convention as `automation/scripts/tube/`).
 | 6 | Output volumes (refresh + ведомости + Excel) | `update_ditch_volumes.ps1` | — | both |
 | 7a | Place point-number blocks at characteristic points | `ditch_07_draw_point_blocks` | `inf_md_point` | — |
 | 7b | Number the blocks' `#` attribute (1..N drawing-wide) | `ditch_08_number_points` | `inf_md_point` | — |
+| 9 | Arhyz trench drawing (type 1, stage 1 выемка): bottom edges + бровки 1:1 + start tip as 3D lines around each cross-ditch line; rerun redraws all | `ditch_09_draw_cross_trench` | `inf_mdt_*_<trasse>` (never `inf_md_ditch_*`: the refresh would read them as ditches) | — |
 
 ## Step 6 — one command
 
