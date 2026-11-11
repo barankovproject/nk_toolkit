@@ -276,8 +276,8 @@ class CrossTrenchDrawer:
         d_join = (dep1 - z1) if dep1 is not None else CONFIG.ditch_depth
 
         # connector down the fill slope: bottom = slope surface - depth; depth d_join -> depth_end and
-        # bottom -> bottom_w_end, then over the last apron_transition m the trench flattens into the apron
-        # (depth -> 0, bottom -> apron_w_near) so its edges land on the apron's near corners
+        # bottom -> bottom_w_end, then over the last apron_transition m before the подошва the bottom widens
+        # to apron_w_near at apron_depth, meeting the apron (щебень) bottom at its near edge
         conn_note = "no connector"
         if conn is not None:
             cpath = AxisPath(conn)
@@ -293,22 +293,29 @@ class CrossTrenchDrawer:
                     TRENCH.bottom_w_end,
                     TRENCH.apron_w_near if apron is not None else TRENCH.bottom_w_end,
                     TRENCH.apron_transition if apron is not None else 0.0,
+                    TRENCH.apron_depth,
                 )
                 zg = elev(x, y)
                 if zg is None:
                     n_off += 1
-                section(x, y, (zg - d) if zg is not None else z_line, ux, uy, hb)
+                    zg = z_line  # the connector line ends on the подошва surface level
+                section(x, y, zg - d, ux, uy, hb)
             if apron is not None:
-                # last section = the apron's near edge: бровка and bottom edge both on its corner
+                # last section = the apron's near edge: бровка on its ground corner, bottom edge on its
+                # bottom corner (apron_depth under the подошва)
+                z_ap = apron[0][2]
                 for tops, bots in ((left, b_left), (right, b_right)):
                     cx_, cy_, _ = bots[-1]
                     cz = elev(cx_, cy_)
-                    corner = (cx_, cy_, cz if cz is not None else bots[-1][2])
-                    tops[-1] = corner
-                    bots[-1] = corner
+                    tops[-1] = (cx_, cy_, cz if cz is not None else z_ap)
+                    bots[-1] = (cx_, cy_, z_ap - TRENCH.apron_depth)
             conn_note = (
                 f"connector L={cpath.length:.2f} depth {d_join:.2f}->{TRENCH.depth_end}"
-                + (" -> 0 at the apron" if apron is not None else "")
+                + (
+                    f" -> {TRENCH.apron_depth} under the apron"
+                    if apron is not None
+                    else ""
+                )
                 + (f" ({n_off} off-surface samples on the line)" if n_off else "")
             )
 
@@ -351,8 +358,9 @@ class CrossTrenchDrawer:
     def _draw_apron(
         self, apron: list[P3], elev: Any, layer: str, ms: Any, tx: Any
     ) -> None:
-        """End apron as a closed trapezoid in plan on the surface: apron_w_near at the near end (where
-        the trench lands), apron_w_far at the far end."""
+        """End apron (щебень) as a closed trapezoid in plan: apron_w_near at the подошва, apron_w_far at
+        the far end. Top outline on the ground, the same outline apron_depth under the подошва level as
+        its flat bottom, plus the four corner edges between them."""
         (xa, ya, za), (xb, yb, zb) = apron[0], apron[-1]
         length = math.hypot(xb - xa, yb - ya)
         if length <= 1e-6:
@@ -369,6 +377,12 @@ class CrossTrenchDrawer:
                 corners.append((px, py, pz if pz is not None else z))
         pl = self._pl(corners, layer, ms, tx)
         pl.Closed = True
+        z_bot = za - TRENCH.apron_depth
+        bottom = [(px, py, z_bot) for px, py, _ in corners]
+        pl = self._pl(bottom, layer, ms, tx)
+        pl.Closed = True
+        for top, bot in zip(corners, bottom):
+            self._pl([top, bot], layer, ms, tx)
 
     def _layer(self, base: str, trasse: str, db: Any, tx: Any) -> str:
         name = layer_for_trasse(base, trasse)

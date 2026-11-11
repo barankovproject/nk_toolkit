@@ -73,12 +73,13 @@ def connector_section(
     bw_end: float,
     apron_w: float,
     transition: float,
+    apron_depth: float,
 ) -> tuple[float, float]:
     """(depth, bottom half-width) at distance s along the connector of `length`.
 
     Over [0, length - transition]: depth d_join -> depth_end, bottom bw -> bw_end linearly. Over the
-    last `transition` m (scheme: 1000 before the apron): depth -> 0 and bottom -> apron_w, so at the
-    apron the trench is flat and as wide as the apron's near edge.
+    last `transition` m (scheme: 1000 before the подошва): depth -> apron_depth and bottom -> apron_w,
+    so at the подошва the ditch bottom meets the apron (щебень) bottom at its near edge.
     """
     tr = max(0.0, min(transition, length))
     main = length - tr
@@ -87,7 +88,7 @@ def connector_section(
         return d_join + (depth_end - d_join) * f, 0.5 * (bw + (bw_end - bw) * f)
     g = (s - main) / tr if tr > 1e-9 else 1.0
     d0, b0 = (depth_end, bw_end) if main > 1e-9 else (d_join, bw)
-    return d0 * (1.0 - g), 0.5 * (b0 + (apron_w - b0) * g)
+    return d0 + (apron_depth - d0) * g, 0.5 * (b0 + (apron_w - b0) * g)
 
 
 def hachures(

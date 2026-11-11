@@ -19,9 +19,10 @@ class TrenchParams:
     # End apron (ditch_04 inf_md_killer_*): trapezoid in plan, near width -> far width, on the surface
     apron_w_near = 1.2
     apron_w_far = 2.0
-    # last m of the connector: the trench flattens into the apron (depth -> 0, bottom -> apron_w_near),
-    # scheme dimension 1000
+    # last m of the connector before the подошва (scheme dimension 1000): the bottom widens to
+    # apron_w_near at apron_depth and meets the apron bottom (red line on section 1-1, user 2026-11-11)
     apron_transition = 1.0
+    apron_depth = 0.3  # щебень apron: flat bottom this far under the подошва
     # бергштрихи on the side slopes: every hatch_step m along the бровка, long / short (hatch_short of the slope)
     hatch_step = 0.25
     hatch_short = 0.5
