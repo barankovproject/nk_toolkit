@@ -64,6 +64,32 @@ def daylight_offset(
     return w_max, "w_max"
 
 
+def connector_section(
+    s: float,
+    length: float,
+    d_join: float,
+    depth_end: float,
+    bw: float,
+    bw_end: float,
+    apron_w: float,
+    transition: float,
+) -> tuple[float, float]:
+    """(depth, bottom half-width) at distance s along the connector of `length`.
+
+    Over [0, length - transition]: depth d_join -> depth_end, bottom bw -> bw_end linearly. Over the
+    last `transition` m (scheme: 1000 before the apron): depth -> 0 and bottom -> apron_w, so at the
+    apron the trench is flat and as wide as the apron's near edge.
+    """
+    tr = max(0.0, min(transition, length))
+    main = length - tr
+    if s <= main + 1e-9 and main > 1e-9:
+        f = s / main
+        return d_join + (depth_end - d_join) * f, 0.5 * (bw + (bw_end - bw) * f)
+    g = (s - main) / tr if tr > 1e-9 else 1.0
+    d0, b0 = (depth_end, bw_end) if main > 1e-9 else (d_join, bw)
+    return d0 * (1.0 - g), 0.5 * (b0 + (apron_w - b0) * g)
+
+
 def hachures(
     pairs: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
     step: float,

@@ -30,6 +30,7 @@ from .layers import ensure_filter, ensure_layer, ensure_layers
 from .trench_math import (
     AxisPath,
     bottom_start,
+    connector_section,
     hachures,
     daylight_offset,
     fit_cut_slope,
@@ -274,25 +275,40 @@ class CrossTrenchDrawer:
         dep1 = elev(x1, y1)
         d_join = (dep1 - z1) if dep1 is not None else CONFIG.ditch_depth
 
-        # connector down the fill slope: bottom = slope surface - depth, depth d_join -> depth_end and
-        # bottom width -> bottom_w_end linearly along it
+        # connector down the fill slope: bottom = slope surface - depth; depth d_join -> depth_end and
+        # bottom -> bottom_w_end, then over the last apron_transition m the trench flattens into the apron
+        # (depth -> 0, bottom -> apron_w_near) so its edges land on the apron's near corners
         conn_note = "no connector"
         if conn is not None:
             cpath = AxisPath(conn)
             n_off = 0
             for s in sample_params(cpath.length, TRENCH.sample_step)[1:]:
-                f = s / cpath.length
                 x, y, z_line, ux, uy = cpath.at(s)
+                d, hb = connector_section(
+                    s,
+                    cpath.length,
+                    d_join,
+                    TRENCH.depth_end,
+                    TRENCH.bottom_w,
+                    TRENCH.bottom_w_end,
+                    TRENCH.apron_w_near if apron is not None else TRENCH.bottom_w_end,
+                    TRENCH.apron_transition if apron is not None else 0.0,
+                )
                 zg = elev(x, y)
                 if zg is None:
                     n_off += 1
-                d = d_join + (TRENCH.depth_end - d_join) * f
-                hb = 0.5 * (
-                    TRENCH.bottom_w + (TRENCH.bottom_w_end - TRENCH.bottom_w) * f
-                )
                 section(x, y, (zg - d) if zg is not None else z_line, ux, uy, hb)
+            if apron is not None:
+                # last section = the apron's near edge: бровка and bottom edge both on its corner
+                for tops, bots in ((left, b_left), (right, b_right)):
+                    cx_, cy_, _ = bots[-1]
+                    cz = elev(cx_, cy_)
+                    corner = (cx_, cy_, cz if cz is not None else bots[-1][2])
+                    tops[-1] = corner
+                    bots[-1] = corner
             conn_note = (
                 f"connector L={cpath.length:.2f} depth {d_join:.2f}->{TRENCH.depth_end}"
+                + (" -> 0 at the apron" if apron is not None else "")
                 + (f" ({n_off} off-surface samples on the line)" if n_off else "")
             )
 
