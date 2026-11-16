@@ -39,11 +39,8 @@ class TrenchParams:
     lining_back = 1.0
     gsi_side = 0.25
     gsi_thickness = 0.17
-    # plan hatch per type: (predefined pattern, scale)
-    lining_hatch = {
-        1: ("HONEY", 0.1),
-        2: ("ANSI37", 0.1),
-    }  # 1 ГСИ-М soты / 2 Энкамат сетка
+    # plan hatch per type: (predefined pattern, scale); 1 ГСИ-М honeycomb, 2 Энкамат net
+    lining_hatch = {1: ("HONEY", 0.1), 2: ("ANSI37", 0.1)}
     # бергштрихи on the side slopes: every hatch_step m along the бровка, long / short (hatch_short of the slope)
     hatch_step = 0.25
     hatch_short = 0.5

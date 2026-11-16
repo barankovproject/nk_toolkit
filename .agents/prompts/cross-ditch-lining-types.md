@@ -7,7 +7,7 @@ plan outline + hatch. Phase 2: ГСИ-М 3D solids. Phase 3: quantity ведом
 <context>
 - ditch_09_draw_cross_trench builds the trench sections (бровки left/right, bottom edges, normals per section);
   apron.apron_geometry = apron solid section. ditch_10 reports connector lengths (+ lining_type column).
-- Scheme facts: lining starts 1000 back from the бровка насыпи (both types); type 2 is 250 wider than the
+- Scheme facts: lining starts 1000 back from the бровка насыпи (both types); type 1 (ГСИ) is 250 wider than the
   бровки each side, goes down by its thickness under the ditch, continues down into the apron, side anchor
   trenches; both types have an upper anchor trench (300 deep on 3-3) and an anchor trench at the apron
   (450 / 300 / 105 on the sections). Anchors А-1 step 1 m. Type 2 layers: ГСИ-М 170, геотекстиль, бентомат АСЛ 50.
