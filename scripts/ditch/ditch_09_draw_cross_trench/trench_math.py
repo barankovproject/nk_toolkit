@@ -93,15 +93,17 @@ def apron_section(
     reach: float = 3.0,
     scan: float = 0.02,
     tol: float = 0.001,
+    d0: float = 0.0,
 ) -> tuple[float, float, float, float]:
     """Apron (щебень гаситель) longitudinal section, s = plan distance from the подошва along the
     fall, z relative to the подошва (user scheme 2026-11-16): the front face continues the fill slope
-    1:fill_m down to the flat bottom `depth` under the подошва, the bottom runs `bottom_len`, the back
-    face rises at 1:back_m until it meets the ground `ground(s)` (relative z; None = off surface).
+    1:fill_m from d0 under the подошва (the ditch bottom there; 0 = the bottom reaches the ground) down to
+    the flat bottom `depth` under the подошва, the bottom runs `bottom_len`, the back face rises at
+    1:back_m until it meets the ground `ground(s)` (relative z; None = off surface).
 
     Returns (s_bl, s_br, s_q, z_q): bottom start / end and the far top point. Off-surface ground ->
     the last known ground height is held flat."""
-    s_bl = depth * fill_m
+    s_bl = max(0.0, depth - d0) * fill_m
     s_br = s_bl + bottom_len
     last = 0.0
 
@@ -141,6 +143,7 @@ def apron_planes(
     w_near: float,
     w_far: float,
     side_m: float,
+    d0: float = 0.0,
 ) -> tuple[
     list[tuple[tuple[float, float, float], tuple[float, float, float]]],
     list[tuple[float, float, float]],
@@ -148,7 +151,8 @@ def apron_planes(
     """World half-spaces (point, inward normal) whose intersection is the apron, and its 4 top
     corners. origin = the подошва point, u = unit plan fall direction. Top = plane through the
     подошва line and the far top line (level across the fall); plan outline of the top = trapezoid
-    w_near at the подошва -> w_far at s_q; sides slope inward 1:side_m."""
+    w_near at the подошва -> w_far at s_q; sides slope inward 1:side_m. d0 > 0 (the ditch bottom d0
+    under the подошва): the front face starts from there and a vertical near face closes s = 0."""
     ox, oy, oz = origin
     ux, uy = u
     nx, ny = -uy, ux
@@ -166,14 +170,22 @@ def apron_planes(
         w(s_q, -w_far / 2.0, z_q),
         w(s_q, w_far / 2.0, z_q),
     ]
-    s_mid = s_br - 0.5 * (s_br - depth * fill_m)  # middle of the flat bottom
+    s_bl = max(0.0, depth - d0) * fill_m
+    s_mid = s_br - 0.5 * (s_br - s_bl)  # middle of the flat bottom
     inside = w(s_mid, 0.0, 0.5 * (-depth + a * s_mid))  # between the bottom and the top
     planes = [
         (w(0.0, 0.0, -depth), (0.0, 0.0, 1.0)),  # bottom
-        (w(0.0, 0.0, 0.0), vec(1.0 / fill_m, 0.0, 1.0)),  # front = fill slope extended
+        (
+            w(0.0, 0.0, -d0),
+            vec(1.0 / fill_m, 0.0, 1.0),
+        ),  # front = the ditch bottom extended
         (w(s_br, 0.0, -depth), vec(-1.0 / back_m, 0.0, 1.0)),  # back face
         (w(0.0, 0.0, 0.0), vec(a, 0.0, -1.0)),  # top
     ]
+    if d0 > 1e-3:
+        planes.append(
+            (w(0.0, 0.0, 0.0), vec(1.0, 0.0, 0.0))
+        )  # vertical near face at the подошва
     dw = (w_far - w_near) / 2.0 / s_q
     for side in (1.0, -1.0):
         e = vec(1.0, side * dw, a)  # top edge direction

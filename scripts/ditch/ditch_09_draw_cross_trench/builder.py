@@ -341,7 +341,17 @@ class CrossTrenchDrawer:
             zb_top = elev(xb_, yb_)
             if zb_top is None:
                 zb_top = zb_line + v_ext
+            # the cut ends at the подошва on the natural ground (the apron's top start); the bottom may end
+            # under it (thin fill, dug in -- user 2026-11-16 "гаситель всегда на подошве")
             z_end = conn[-1][2]
+            gnd = getattr(self, "_ground", None)
+            if CONFIG.connector_to_ground and gnd is not None:
+                try:
+                    z_end = max(
+                        z_end, float(gnd.FindElevationAtXY(conn[-1][0], conn[-1][1]))
+                    )
+                except _ANY_ERROR:
+                    pass
 
             def cap_at(s: float) -> Optional[float]:
                 if (
@@ -370,10 +380,11 @@ class CrossTrenchDrawer:
                     n_ext += 1
                 section(x, y, z_line, ux, uy, hb, cap)
             if apron is not None:
-                # last section = the apron's near top edge: the line ends on the ground, so бровка = bottom
-                # corner (depth 0), the apron solid's near top corners
+                # last section = the apron's near edge: бровки at the подошва level (z_end) above the bottom
+                # corners (depth 0 when the bottom reaches the ground, else a vertical end wall)
                 for tops, bots in ((left, b_left), (right, b_right)):
-                    tops[-1] = bots[-1]
+                    bx, by, bz = bots[-1]
+                    tops[-1] = (bx, by, max(bz, z_end))
             z_c1 = conn[-1][2]
             g1 = elev(conn[-1][0], conn[-1][1])
             conn_note = (
@@ -505,6 +516,7 @@ class CrossTrenchDrawer:
             TRENCH.apron_w_near,
             TRENCH.apron_w_far,
             TRENCH.apron_side_m,
+            g["d0"],
         )
         xs = [c[0] for c in corners]
         ys = [c[1] for c in corners]

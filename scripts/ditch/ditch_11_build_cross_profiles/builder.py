@@ -420,6 +420,7 @@ class CrossProfileBuilder:
             sz.append((s, z))
         apron_note = "no apron"
         poly = []
+        apron_entry = 0.0
         if apron is not None:
             # same section as the ditch_09 solid: natural ground past the connector exit, front face
             # continuing the connector bottom
@@ -439,9 +440,20 @@ class CrossProfileBuilder:
                 ox_, oy_, z_toe = g["origin"]
                 s0, _ = station_of(line, ox_, oy_)
                 poly = apron_polygon(
-                    s0, z_toe, g["s_bl"], g["s_br"], g["depth"], g["s_q"], g["z_q"]
+                    s0,
+                    z_toe,
+                    g["s_bl"],
+                    g["s_br"],
+                    g["depth"],
+                    g["s_q"],
+                    g["z_q"],
+                    g.get("d0", 0.0),
                 )
-                apron_note = f"apron at sta {s0:.2f} L={g['s_q']:.2f}"
+                # where the water enters the apron: the ditch bottom at its start (d0 under the ground)
+                apron_entry = z_toe - g.get("d0", 0.0)
+                apron_note = (
+                    f"apron at sta {s0:.2f} L={g['s_q']:.2f} d0={g.get('d0', 0.0):.2f}"
+                )
         # new slope (user 2026-11-16): the top cut over the last chamfer_len m along the slope -- from the
         # slope surface at the chamfer start B straight down to the connector exit X (same B as ditch_09)
         cut: list[tuple[float, float]] = []
@@ -449,9 +461,8 @@ class CrossProfileBuilder:
             b = chamfer_start(conn, CONFIG.chamfer_len)
             if b is not None:
                 zb_top = elev(b[0], b[1])
-                if (
-                    zb_top is None
-                ):  # past a clipped trasse surface: the extended откос (as ditch_09)
+                # past a clipped trasse surface: the extended откос (as ditch_09)
+                if zb_top is None:
                     run = sum(
                         math.hypot(q[0] - p[0], q[1] - p[1])
                         for p, q in zip(conn, conn[1:])
@@ -461,7 +472,8 @@ class CrossProfileBuilder:
                 if zb_top is not None:
                     s_b, _ = station_of(line, b[0], b[1])
                     s_x, _ = station_of(line, conn[-1][0], conn[-1][1])
-                    cut = [(s_b, zb_top), (s_x, conn[-1][2])]
+                    # down to the подошва on the ground (the apron's top start), not the dug-in bottom
+                    cut = [(s_b, zb_top), (s_x, poly[0][1] if poly else conn[-1][2])]
         zs = [z for _, z in sz] + [z for _, z in poly] + [z for _, z in cut]
         z_lo, z_hi = min([z_lo] + zs), max([z_hi] + zs)
         pv.ElevationRangeMode = ElevationRangeType.UserSpecified
@@ -475,13 +487,12 @@ class CrossProfileBuilder:
             drawn.append(self._draw_in_view(pv, cut, _SLOPE, False, ms, tx))
 
         # problems -> the plan label goes red / bold with the reasons appended
+        # (a clipped corridor is not a problem: ditch_04 extends the откос to the ground, user 2026-11-16)
         issues = ditch_issues(
             bottom[-1][2],
-            poly[0][1] if poly else None,
-            poly[3][1] if poly else None,
+            apron_entry if poly else None,
+            poly[-2][1] if poly else None,
             PROFILE.issue_tol,
-            # the connector runs past the trasse surface edge = the corridor model stops above the ground
-            surface_short=conn is not None and elev(conn[-1][0], conn[-1][1]) is None,
             expect_apron=conn is not None,
         )
         self._label(
@@ -503,7 +514,7 @@ class CrossProfileBuilder:
             + (
                 f"; PROBLEM {issues} (bottom end z={bottom[-1][2]:.2f}"
                 + (
-                    f", apron start z={poly[0][1]:.2f}, far top z={poly[3][1]:.2f}"
+                    f", apron entry z={apron_entry:.2f}, far top z={poly[-2][1]:.2f}"
                     if poly
                     else ""
                 )
