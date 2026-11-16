@@ -10,7 +10,7 @@ sys.path.insert(
     0, os.path.join(_HERE, "..", "..", "ditch", "ditch_10_report_connectors")
 )
 
-from report_math import poly_lengths, rows_with_totals  # noqa: E402
+from report_math import csv_text, poly_lengths, rows_with_totals  # noqa: E402
 
 lines: list[str] = []
 fails = 0
@@ -46,6 +46,8 @@ check("1С sorted by station", body[2][1], 1)
 check("1С total plan", body[4][3], 5.0)
 check("grand total 3d", body[5][4], 6.6)
 check("grand count", body[5][1], 3)
+text = csv_text([["trasse", "l"], ["1С", 2.5], ['a;"b"', 3]])
+check("csv text", text, 'trasse;l\r\n1С;2,5\r\n"a;""b""";3\r\n')
 
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)

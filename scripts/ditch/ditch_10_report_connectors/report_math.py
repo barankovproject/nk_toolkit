@@ -18,6 +18,19 @@ def poly_lengths(pts: list[P3]) -> tuple[float, float, float]:
     return l2, l3, pts[0][2] - pts[-1][2] if pts else 0.0
 
 
+def csv_text(rows: list[list[Any]]) -> str:
+    """';'-separated CSV for a Russian-locale Excel: decimal comma, cells with ';' or '"' quoted.
+    (Dynamo's CPython3 ships without the `csv` module.)"""
+
+    def cell(v: Any) -> str:
+        s = str(v).replace(".", ",") if isinstance(v, float) else str(v)
+        if any(c in s for c in ';"\n'):
+            s = '"' + s.replace('"', '""') + '"'
+        return s
+
+    return "".join(";".join(cell(v) for v in r) + "\r\n" for r in rows)
+
+
 def rows_with_totals(rows: list[dict[str, Any]]) -> list[list[Any]]:
     """CSV body: rows sorted by (trasse, station) with a TOTAL row after each trasse and a grand TOTAL.
     Row keys: trasse, index, station, l2, l3, drop (index / station may be None)."""

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import csv
 import datetime
 import glob
 import math
@@ -19,7 +18,7 @@ from Autodesk.AutoCAD.DatabaseServices import (
 
 from ditch_core.config import CROSS_DITCH_LAYER, trasse_for_layer
 
-from .report_math import P3, poly_lengths, rows_with_totals
+from .report_math import P3, csv_text, poly_lengths, rows_with_totals
 
 _ANY_ERROR = (Exception, System.Exception)
 _LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
@@ -106,10 +105,9 @@ class ConnectorReport:
             finally:
                 lock.Dispose()
             body = rows_with_totals(rows)
+            # Dynamo's CPython3 has no `csv` module -> plain text
             with open(self._csv_path, "w", newline="", encoding="utf-8-sig") as f:
-                w = csv.writer(f, delimiter=";")
-                w.writerow(_HEADER)
-                w.writerows(body)
+                f.write(csv_text([_HEADER] + body))
             for r in body:
                 if str(r[0]).startswith("TOTAL"):
                     log(f"  {r[0]}: n={r[1]} plan={r[3]} 3d={r[4]}")
