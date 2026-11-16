@@ -62,6 +62,18 @@ def _trim_logs(keep: int = 10) -> None:
             pass
 
 
+def _style_name(style: Any) -> str:
+    """Name of a Civil 3D style. `StyleBase.Name` is declared set-only, so pythonnet's `style.Name` raises
+    "property cannot be read"; .NET reflection finds the readable `Name` up the class hierarchy."""
+    for p in style.GetType().GetProperties():
+        if p.Name == "Name" and p.CanRead:
+            try:
+                return str(p.GetValue(style, None))
+            except _ANY_ERROR:
+                continue
+    return f"<unnamed {style.ObjectId}>"
+
+
 def _starting_at(lines: list[list[P3]], p: P3) -> Optional[list[P3]]:
     for pts in lines:
         if math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) <= _JOIN_TOL:
@@ -426,7 +438,7 @@ class CrossProfileBuilder:
             ),
         ):
             ids = list(coll)
-            names = [str(tx.GetObject(i, OpenMode.ForRead).Name) for i in ids]
+            names = [_style_name(tx.GetObject(i, OpenMode.ForRead)) for i in ids]
             pick = None
             for h in hints:
                 hit = [k for k, nm in enumerate(names) if h.lower() in nm.lower()]
