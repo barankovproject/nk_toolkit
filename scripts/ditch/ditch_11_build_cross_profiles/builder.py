@@ -10,6 +10,7 @@ from typing import Any, Optional
 import System
 from Autodesk.AutoCAD.ApplicationServices import Application
 from Autodesk.AutoCAD.DatabaseServices import (
+    DBDictionary,
     ObjectId,
     OpenMode,
     Polyline,
@@ -62,9 +63,18 @@ def _trim_logs(keep: int = 10) -> None:
             pass
 
 
-def _style_name(style: Any) -> str:
-    """Name of a Civil 3D style. `StyleBase.Name` is declared set-only, so pythonnet's `style.Name` raises
-    "property cannot be read"; .NET reflection finds the readable `Name` up the class hierarchy."""
+def _style_name(style: Any, tx: Any) -> str:
+    """Name of a Civil 3D style. `StyleBase.Name` is declared set-only (pythonnet: "property cannot be
+    read") and reflection finds no readable `Name` either; styles live in a named DBDictionary, so the
+    name is the owner dictionary's key for this style's ObjectId."""
+    try:
+        owner = tx.GetObject(style.OwnerId, OpenMode.ForRead)
+        if isinstance(owner, DBDictionary):
+            for entry in owner:
+                if entry.Value == style.ObjectId:
+                    return str(entry.Key)
+    except _ANY_ERROR:
+        pass
     for p in style.GetType().GetProperties():
         if p.Name == "Name" and p.CanRead:
             try:
@@ -447,7 +457,7 @@ class CrossProfileBuilder:
             ),
         ):
             ids = list(coll)
-            names = [_style_name(tx.GetObject(i, OpenMode.ForRead)) for i in ids]
+            names = [_style_name(tx.GetObject(i, OpenMode.ForRead), tx) for i in ids]
             pick = None
             for h in hints:
                 hit = [k for k, nm in enumerate(names) if h.lower() in nm.lower()]
@@ -464,4 +474,8 @@ class CrossProfileBuilder:
         return out
 
     def _layer_id(self, db: Any, tx: Any, name: str) -> Any:
-        return tx.GetObject(db.LayerTableId, OpenMode.ForRead)[name]
+        """LayerTable has no usable indexer in this host ("unindexable object") -> iterate."""
+        for lid in tx.GetObject(db.LayerTableId, OpenMode.ForRead):
+            if tx.GetObject(lid, OpenMode.ForRead).Name == name:
+                return lid
+        raise Exception(f"layer '{name}' not found")
