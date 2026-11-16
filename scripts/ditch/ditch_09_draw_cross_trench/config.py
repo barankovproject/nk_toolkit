@@ -31,6 +31,15 @@ class TrenchParams:
     # last m of the connector before the подошва (scheme dimension 1000): the bottom widens to
     # apron_w_near and ends on the ground at the apron solid's near top edge
     apron_transition = 1.0
+    # Slope lining type (user 2026-11-16): connector length along the slope (3D) < type_split_len -> type 1
+    # Энкамат А20 on the ditch surface; >= -> type 2 ГСИ-М t=0.17, gsi_side past the бровки each side. Both
+    # start lining_back m before the бровка насыпи (scheme dimension 1000) and end at the подошва.
+    type_split_len = 11.0
+    lining_back = 1.0
+    gsi_side = 0.25
+    gsi_thickness = 0.17
+    # plan hatch per type: (predefined pattern, scale)
+    lining_hatch = {1: ("ANSI37", 0.1), 2: ("HONEY", 0.1)}
     # бергштрихи on the side slopes: every hatch_step m along the бровка, long / short (hatch_short of the slope)
     hatch_step = 0.25
     hatch_short = 0.5

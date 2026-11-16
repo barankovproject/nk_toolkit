@@ -28,15 +28,12 @@ for _p in (_DITCH, _ROOT, _COMMON):
 # both toolkits have a top-level paths.py: never reuse the copy cached by the OTHER toolkit's
 # scripts earlier in this Dynamo session (own dirs are moved to the front just above)
 sys.modules.pop("paths", None)
-# Drop both this package and ditch_core (the imported geometry) from
+# Drop this package and every ditch package it imports (ditch_core, ditch_09 lining type) from
 # sys.modules so the next import reloads every submodule fresh in dependency
 # order. importlib.reload() in name order rebinds `from .x import y` against stale
 # modules when a dependant reloads before its dependency — deleting avoids that.
-for _name in [
-    m
-    for m in list(sys.modules)
-    if m.startswith("ditch_10_report_connectors") or m.startswith("ditch_core")
-]:
+_OWN = ("ditch_10_report_connectors", "ditch_09_draw_cross_trench", "ditch_core")
+for _name in [m for m in list(sys.modules) if m.startswith(_OWN)]:
     del sys.modules[_name]
 for _name in sorted(
     [m for m in sys.modules if m.startswith("civil")],

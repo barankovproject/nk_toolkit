@@ -10,8 +10,14 @@ from typing import Any, Optional
 import System
 from Autodesk.AutoCAD.ApplicationServices import Application
 from Autodesk.AutoCAD.DatabaseServices import (
+    Hatch,
+    HatchLoopTypes,
+    HatchPatternType,
+    HatchStyle,
+    ObjectIdCollection,
     OpenMode,
     Poly3dType,
+    Polyline,
     Polyline3d,
     PolylineVertex3d,
     Solid3d,
@@ -19,6 +25,7 @@ from Autodesk.AutoCAD.DatabaseServices import (
 from Autodesk.AutoCAD.Geometry import (
     Matrix3d,
     Plane,
+    Point2d,
     Point3d,
     Point3dCollection,
     Vector3d,
@@ -43,6 +50,8 @@ from .trench_math import (
     hachures,
     daylight_offset,
     fit_cut_slope,
+    lining_outline,
+    lining_type,
     sample_params,
 )
 
@@ -55,6 +64,10 @@ _PREFIX = "inf_mdt_"
 _AXIS, _BOTTOM, _TOP = "inf_mdt_axis", "inf_mdt_bottom", "inf_mdt_top"
 _APRON = "inf_mdt_apron"
 _HATCH = "inf_mdt_hatch"
+_LINING = {
+    1: "inf_mdt_lining_t1",
+    2: "inf_mdt_lining_t2",
+}  # Энкамат / ГСИ-М outline + hatch
 
 P3 = tuple[float, float, float]
 # ditch_04 sources: main ditch, connector down the fill slope, apron at its foot (same trasse suffix)
@@ -244,6 +257,9 @@ class CrossTrenchDrawer:
         b_left: list[P3] = []
         b_right: list[P3] = []
         widths: list[float] = []
+        normals: list[
+            tuple[float, float]
+        ] = []  # left normal per section (index = left / right index)
         bad: dict[str, int] = {}
 
         def section(
@@ -251,6 +267,7 @@ class CrossTrenchDrawer:
         ) -> None:
             """One cross-section: bottom (z, half width hb) -> both бровки + both bottom edges."""
             nx, ny = -uy, ux
+            normals.append((nx, ny))
             for side, out, b_out in ((1.0, left, b_left), (-1.0, right, b_right)):
                 w, st = daylight_offset(
                     z,
@@ -343,9 +360,41 @@ class CrossTrenchDrawer:
                 apron, elev, self._layer(_APRON, trasse, db, tx), ms, tx
             )
 
+        # slope lining by type (connector length along the slope): plan outline + hatch from lining_back m
+        # before the бровка насыпи to the подошва
+        conn_l3 = (
+            sum(math.dist(a, b) for a, b in zip(conn, conn[1:]))
+            if conn is not None
+            else None
+        )
+        ltype = lining_type(conn_l3, TRENCH.type_split_len)
+        lining_note = "no connector -> no lining"
+        if ltype:
+            t_back = path.length - TRENCH.lining_back
+            i0 = next(
+                (k for k, t in enumerate(stations) if t >= t_back - 1e-9),
+                len(stations) - 1,
+            )
+            outline = lining_outline(
+                left, right, normals, i0, TRENCH.gsi_side if ltype == 2 else 0.0
+            )
+            pattern, scale = TRENCH.lining_hatch[ltype]
+            self._hatch(
+                outline,
+                self._layer(_LINING[ltype], trasse, db, tx),
+                pattern,
+                scale,
+                ms,
+                tx,
+            )
+            lining_note = (
+                f"type {ltype} (connector {conn_l3:.2f} m along the slope, split "
+                f"{TRENCH.type_split_len}): lining from t={stations[i0]:.2f} (back {path.length - stations[i0]:.2f})"
+            )
+
         log(
             f"  ditch {i} ({trasse}): L={path.length:.2f} {start_note}; depth at the бровка насыпи "
-            f"{d_join:.2f}; {conn_note}; {apron_note}; {n_ticks} hachures; half-top min={min(widths):.2f} "
+            f"{d_join:.2f}; {conn_note}; {apron_note}; {lining_note}; {n_ticks} hachures; half-top min={min(widths):.2f} "
             f"max={max(widths):.2f} samples={len(left)}"
             + (f" not-ok={bad}" if bad else "")
         )
@@ -408,6 +457,37 @@ class CrossTrenchDrawer:
             + ("" if g["fitted"] else " (fallback)")
             + f" L={s_q:.2f} far depth {z_q + depth:.2f}"
         )
+
+    def _hatch(
+        self,
+        outline: list[tuple[float, float]],
+        layer: str,
+        pattern: str,
+        scale: float,
+        ms: Any,
+        tx: Any,
+    ) -> None:
+        """Closed plan outline (LWPolyline, elevation 0) + associative hatch inside it, both on `layer`."""
+        pl = Polyline()
+        for k, (x, y) in enumerate(outline):
+            pl.AddVertexAt(k, Point2d(x, y), 0.0, 0.0, 0.0)
+        pl.Closed = True
+        pl.Layer = layer
+        ms.AppendEntity(pl)
+        tx.AddNewlyCreatedDBObject(pl, True)
+        ids = ObjectIdCollection()
+        ids.Add(pl.ObjectId)
+        h = Hatch()
+        h.SetDatabaseDefaults()
+        h.PatternScale = scale
+        h.SetHatchPattern(HatchPatternType.PreDefined, pattern)
+        h.HatchStyle = HatchStyle.Normal
+        h.Layer = layer
+        ms.AppendEntity(h)
+        tx.AddNewlyCreatedDBObject(h, True)
+        h.Associative = True
+        h.AppendLoop(HatchLoopTypes.Outermost, ids)
+        h.EvaluateHatch(True)
 
     def _layer(self, base: str, trasse: str, db: Any, tx: Any) -> str:
         name = layer_for_trasse(base, trasse)

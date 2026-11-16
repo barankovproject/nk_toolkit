@@ -33,7 +33,7 @@ def csv_text(rows: list[list[Any]]) -> str:
 
 def rows_with_totals(rows: list[dict[str, Any]]) -> list[list[Any]]:
     """CSV body: rows sorted by (trasse, station) with a TOTAL row after each trasse and a grand TOTAL.
-    Row keys: trasse, index, station, l2, l3, drop (index / station may be None)."""
+    Row keys: trasse, index, station, l2, l3, drop (index / station may be None), type (lining type)."""
     out: list[list[Any]] = []
     rows = sorted(
         rows,
@@ -57,6 +57,7 @@ def rows_with_totals(rows: list[dict[str, Any]]) -> list[list[Any]]:
                     round(r["l2"], 2),
                     round(r["l3"], 2),
                     round(r["drop"], 2),
+                    r.get("type", ""),
                 ]
             )
             acc[0] += 1
@@ -64,10 +65,12 @@ def rows_with_totals(rows: list[dict[str, Any]]) -> list[list[Any]]:
             acc[2] += r["l3"]
             i += 1
         out.append(
-            [f"TOTAL {trasse}", acc[0], "", round(acc[1], 2), round(acc[2], 2), ""]
+            [f"TOTAL {trasse}", acc[0], "", round(acc[1], 2), round(acc[2], 2), "", ""]
         )
         for k in range(3):
             grand[k] += acc[k]
     if rows:
-        out.append(["TOTAL", grand[0], "", round(grand[1], 2), round(grand[2], 2), ""])
+        out.append(
+            ["TOTAL", grand[0], "", round(grand[1], 2), round(grand[2], 2), "", ""]
+        )
     return out

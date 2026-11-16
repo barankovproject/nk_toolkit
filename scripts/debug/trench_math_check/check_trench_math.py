@@ -22,6 +22,8 @@ from trench_math import (  # noqa: E402
     daylight_offset,
     fit_cut_slope,
     hachures,
+    lining_outline,
+    lining_type,
     sample_params,
 )
 
@@ -134,6 +136,21 @@ check(
 ux, uy, nx, ny = 0.6, 0.8, -0.8, 0.6
 pb = (10.0 + ux * s_bl + nx * 0.4, 20.0 + uy * s_bl + ny * 0.4, 100.0 - 0.41)
 check("bottom-left corner inside", 1.0 if worst(pb) >= -1e-6 else 0.0, 1.0, 0)
+
+# lining type by the connector length along the slope, split 11 m
+check("type none", lining_type(None, 11.0), 0, 0)
+check("type 1", lining_type(10.99, 11.0), 1, 0)
+check("type 2", lining_type(11.0, 11.0), 2, 0)
+# lining outline: 4 sections along +x (left normal +y), бровки at y = +-0.6, from section 1, 0.25 out
+lft = [(float(k), 0.6, 0.0) for k in range(4)]
+rgt = [(float(k), -0.6, 0.0) for k in range(4)]
+nrm = [(0.0, 1.0)] * 4
+out = lining_outline(lft, rgt, nrm, 1, 0.25)
+check("outline points", len(out), 6, 0)
+check("outline first left y", out[0][1], 0.85)
+check("outline first x (from section 1)", out[0][0], 1.0)
+check("outline last right y", out[-1][1], -0.85)
+check("outline last x", out[-1][0], 1.0)
 
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)

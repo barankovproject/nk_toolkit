@@ -16,6 +16,8 @@ from Autodesk.AutoCAD.DatabaseServices import (
     SymbolUtilityServices,
 )
 
+from ditch_09_draw_cross_trench.config import TRENCH
+from ditch_09_draw_cross_trench.trench_math import lining_type
 from ditch_core.config import CROSS_DITCH_LAYER, trasse_for_layer
 
 from .report_math import P3, csv_text, poly_lengths, rows_with_totals
@@ -26,7 +28,15 @@ _LOG_PREFIX = "report_connectors"
 _CONNECTOR = "inf_md_connector"
 _PS_DEF = "Arhyz_CrossDitch"
 _JOIN_TOL = 0.05  # m, a connector belongs to the ditch whose end its first vertex is at
-_HEADER = ["trasse", "ditch_index", "station_m", "length_2d_m", "length_3d_m", "drop_m"]
+_HEADER = [
+    "trasse",
+    "ditch_index",
+    "station_m",
+    "length_2d_m",
+    "length_3d_m",
+    "drop_m",
+    "lining_type",  # 1 Энкамат / 2 ГСИ-М by length_3d_m vs ditch_09 TRENCH.type_split_len
+]
 
 
 def _trim_logs(keep: int = 10) -> None:
@@ -172,6 +182,7 @@ class ConnectorReport:
                     "l2": l2,
                     "l3": l3,
                     "drop": drop,
+                    "type": lining_type(l3, TRENCH.type_split_len),
                 }
             )
         if unmatched:

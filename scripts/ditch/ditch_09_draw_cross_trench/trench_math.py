@@ -206,6 +206,34 @@ def _cross(
     )
 
 
+def lining_type(conn_len_3d: Optional[float], split: float) -> int:
+    """Slope lining type by the connector length along the slope (user 2026-11-16): < split -> 1
+    (Энкамат), >= split -> 2 (ГСИ-М); no connector -> 0 (no slope, no lining)."""
+    if conn_len_3d is None:
+        return 0
+    return 2 if conn_len_3d >= split else 1
+
+
+def lining_outline(
+    left: list[tuple[float, float, float]],
+    right: list[tuple[float, float, float]],
+    normals: list[tuple[float, float]],
+    i0: int,
+    side_off: float,
+) -> list[tuple[float, float]]:
+    """Closed plan outline of the slope lining: the бровки from section i0 on (1 m back from the бровка
+    насыпи) to the last section (the подошва), each pushed outward by side_off along its section's
+    left normal (ГСИ-М goes 0.25 past the бровки; Энкамат 0). Order: left forward, right back."""
+    out: list[tuple[float, float]] = []
+    for i in range(i0, len(left)):
+        nx, ny = normals[i]
+        out.append((left[i][0] + nx * side_off, left[i][1] + ny * side_off))
+    for i in range(len(right) - 1, i0 - 1, -1):
+        nx, ny = normals[i]
+        out.append((right[i][0] - nx * side_off, right[i][1] - ny * side_off))
+    return out
+
+
 def hachures(
     pairs: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
     step: float,
