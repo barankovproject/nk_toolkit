@@ -385,7 +385,12 @@ class MarkedDitchBuilder:
                 # (has_connector False) — there the main ditch already ends at near.
                 if killer.has_connector:
                     conn = self._add_pl3d(
-                        killer.connector_top, killer.near, self._conn_layer, ms, tx
+                        killer.connector_top,
+                        killer.near,
+                        self._conn_layer,
+                        ms,
+                        tx,
+                        (killer.bend,) if killer.bend is not None else (),
                     )
                     self._tag_index(conn, tx, align_name, count)
                     self._tag_part(
@@ -476,10 +481,13 @@ class MarkedDitchBuilder:
         layer: str,
         ms: Any,
         tx: Any,
+        mid: tuple[tuple[float, float, float], ...] = (),
     ) -> Any:
-        """Add a 2-point 3D polyline on `layer`; return it."""
+        """Add a 3D polyline p1 -> mid... -> p2 on `layer`; return it."""
         pts = Point3dCollection()
         pts.Add(Point3d(*p1))
+        for p in mid:
+            pts.Add(Point3d(*p))
         pts.Add(Point3d(*p2))
         pl = Polyline3d(Poly3dType.SimplePoly, pts, False)
         pl.Layer = layer

@@ -172,6 +172,25 @@ check(
     0.0,
 )
 
+# connector bend (ditch_core.killer.bend_before_toe): slope 1:1.5 from the бровка (s=0, z=10) to the toe
+# (s=6, z=6); 1 m along the slope = 1/hypot(1, 1/1.5) in plan; bottom 0.3 under the surface there
+from ditch_core.killer import bend_before_toe  # noqa: E402
+
+d_b = 1.0 / math.hypot(1.0, 1.0 / 1.5)
+b = bend_before_toe(lambda s: 10.0 - s / 1.5 if s <= 6.0 else None, 6.0, 6.0, 1.0, 0.3)
+check("bend plan s", b[0] if b else -1.0, 6.0 - d_b)
+check("bend z", b[1] if b else -1.0, 10.0 - (6.0 - d_b) / 1.5 - 0.3)
+check(
+    "short connector -> no bend",
+    0.0 if bend_before_toe(lambda s: 10.0 - s, 0.8, 9.2, 1.0, 0.3) is None else 1.0,
+    0.0,
+)
+check(
+    "flat slope -> no bend",
+    0.0 if bend_before_toe(lambda s: 6.0, 6.0, 6.0, 1.0, 0.3) is None else 1.0,
+    0.0,
+)
+
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)

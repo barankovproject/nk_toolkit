@@ -46,6 +46,10 @@ extended); there the axis bends and the connector runs along the trasse normal t
 (station of the бровка point) to the подошва (surface edge), the apron starts at the подошва and runs `apron_len` (1.2) past it along
 the same direction. A подошва within 0.1 m of the бровка -> no connector. False = the old
 connector on the extended skewed line (`build_killer`), still used by the legacy `ditch_core` builder.
+Connector bottom (2026-11-16, `CONFIG.connector_bend_before_toe`, ON): `killer.bend_before_toe` adds a
+vertex `chamfer_len` (1.0) along the slope before the подошва, `connector_depth_toe` (0.3) under the
+surface on the axis; the bottom runs bot (0.4) -> bend (0.3) -> подошва on the surface, apron from the
+подошва (section 1-1: the slope surface is the reference, the ditch is 300 under it until the last metre).
 Optional (`CONFIG.connector_to_ground`, OFF since 2026-11-16 -- on thin fill the exit lands metres above
 the подошва; pending the user's cross-section check), with the natural ground TIN (`CONFIG.ground_surface_name`, "Земля (новая)") found: the
 connector bottom is a straight line from `ditch.bot` through `connector_depth_toe` (0.3, vertical on the

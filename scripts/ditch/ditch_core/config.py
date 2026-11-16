@@ -99,6 +99,11 @@ class CrossDitchParams:
     # подошва; back to the connector from the main ditch end to the подошва on the surface, until the
     # cross sections are checked. True = the exit + chamfer variant.
     connector_to_ground: bool = False
+    # Connector bottom per the scheme (user 2026-11-16, section 1-1, the slope surface as the reference):
+    # from the main ditch end (ditch_depth under the surface) down to a bend chamfer_len m along the slope
+    # before the подошва, connector_depth_toe (0.3) under the surface (vertical on the axis); from there it
+    # rises to the подошва on the surface, where the apron starts. False = straight to the подошва.
+    connector_bend_before_toe: bool = True
     ground_surface_name: str = "Земля (новая)"
     connector_depth_toe: float = 0.3
     chamfer_len: float = 1.0

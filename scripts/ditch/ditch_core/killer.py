@@ -17,12 +17,45 @@ class Killer(NamedTuple):
                     trasse-side end where the connector / ditch lands).
     has_connector — True when a connector segment (connector_top → near) runs down
                     the откос; False when the ditch joins the apron directly.
+    bend          — optional connector vertex between connector_top and near: the
+                    bottom 1 m (along the slope) before the подошва, connector_depth_toe
+                    under the surface (bend_before_toe); None = straight connector.
     """
 
     connector_top: tuple[float, float, float]
     near: tuple[float, float, float]
     far: tuple[float, float, float]
     has_connector: bool = True
+    bend: Optional[tuple[float, float, float]] = None
+
+
+def bend_before_toe(
+    z_surf: Any,
+    s_foot: float,
+    z_foot: float,
+    along: float,
+    depth: float,
+) -> Optional[tuple[float, float]]:
+    """(s, z) of the connector bottom bend (user scheme 2026-11-16, section 1-1): `along` m along the
+    slope before the подошва (s_foot, z_foot on the surface), `depth` under the surface there (vertical, on
+    the axis); from it the bottom rises to the подошва. z_surf(s) = surface on the axis (None = off).
+    None when the connector is too short or the slope too flat for the bend to make sense."""
+    d = along
+    for _ in range(4):  # plan distance whose slope length is `along`
+        if s_foot - d <= 0.1:
+            return None
+        z = z_surf(s_foot - d)
+        if z is None:
+            return None
+        g = (z - z_foot) / d
+        d = along / math.hypot(1.0, g)
+    s_b = s_foot - d
+    if s_b <= 0.1:
+        return None
+    z = z_surf(s_b)
+    if z is None or z - depth <= z_foot:
+        return None
+    return s_b, z - depth
 
 
 def _surface_foot(
@@ -163,7 +196,23 @@ def build_killer_fall(
     far = pt(s_foot + cfg.apron_len, z_foot)
     if s_foot <= 0.1:
         return Killer(bot, bot, far, has_connector=False)
-    return Killer(bot, pt(s_foot, z_foot), far, has_connector=True)
+    bend = None
+    if getattr(cfg, "connector_bend_before_toe", False):
+
+        def z_surf(s: float) -> Optional[float]:
+            try:
+                return float(
+                    surface.FindElevationAtXY(bot[0] + fx * s, bot[1] + fy * s)
+                )
+            except Exception:
+                return None
+
+        b = bend_before_toe(
+            z_surf, s_foot, z_foot, cfg.chamfer_len, cfg.connector_depth_toe
+        )
+        if b is not None and b[1] < bot[2]:
+            bend = pt(b[0], b[1])
+    return Killer(bot, pt(s_foot, z_foot), far, has_connector=True, bend=bend)
 
 
 def build_killer(

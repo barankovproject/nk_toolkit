@@ -61,5 +61,10 @@ def ditch_volumes(
     length = dist3d(top, ditch_end)
     has_killer = killer is not None
     if has_killer:
-        length += dist3d(killer.connector_top, killer.near)
+        # connector bent 1 m before the подошва (killer.build_killer_fall)
+        bend = getattr(killer, "bend", None)
+        if bend is not None:
+            length += dist3d(killer.connector_top, bend) + dist3d(bend, killer.near)
+        else:
+            length += dist3d(killer.connector_top, killer.near)
     return volumes_from_length(length, has_killer), length
