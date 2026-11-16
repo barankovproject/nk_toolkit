@@ -140,7 +140,9 @@ class CrossProfileBuilder:
                     ent.UpgradeOpen()
                     ent.Erase()
                     n_view += 1
-            elif ent.Layer.startswith(_PREFIX) and not isinstance(ent, Alignment):
+            elif ent.Layer.startswith(_PREFIX) and not isinstance(
+                ent, (Alignment, Profile)
+            ):  # alignments + their profiles go below, by name
                 ent.UpgradeOpen()
                 ent.Erase()
                 n_ent += 1
@@ -154,7 +156,10 @@ class CrossProfileBuilder:
             if al.IsErased or not str(al.Name).startswith(pre):
                 continue
             for pid in al.GetProfileIds():
-                tx.GetObject(pid, OpenMode.ForWrite).Erase()
+                try:
+                    tx.GetObject(pid, OpenMode.ForWrite).Erase()
+                except _ANY_ERROR:
+                    pass  # already erased (a siteless id listed twice)
             al.UpgradeOpen()
             al.Erase()
             n_al += 1
