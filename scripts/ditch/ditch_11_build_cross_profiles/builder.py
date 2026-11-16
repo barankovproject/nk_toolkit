@@ -12,6 +12,7 @@ from System.Reflection import BindingFlags
 from Autodesk.AutoCAD.ApplicationServices import Application
 from Autodesk.AutoCAD.DatabaseServices import (
     DBDictionary,
+    DBText,
     ObjectId,
     OpenMode,
     Polyline,
@@ -39,6 +40,7 @@ from .config import PROFILE
 from .layers import ensure_filter, ensure_layers
 from .profile_math import (
     apron_polygon,
+    label_place,
     line_length,
     section_line,
     station_of,
@@ -50,6 +52,7 @@ _LOG_PREFIX = "build_cross_profiles"
 _PREFIX = "inf_mdp_"
 _LINE, _ALIGN, _VIEW = "inf_mdp_line", "inf_mdp_align", "inf_mdp_view"
 _BOTTOM, _APRON = "inf_mdp_bottom", "inf_mdp_apron"
+_LABEL = "inf_mdp_label"  # plan label next to each ditch = its profile view name
 _CONNECTOR, _KILLER = "inf_md_connector", "inf_md_killer"
 _SOURCES = (CROSS_DITCH_LAYER, _CONNECTOR, _KILLER)
 _JOIN_TOL = 0.05  # m, a connector / apron belongs to the ditch whose end it starts at
@@ -353,6 +356,20 @@ class CrossProfileBuilder:
         pl.Layer = _LINE
         ms.AppendEntity(pl)
         tx.AddNewlyCreatedDBObject(pl, True)
+
+        # plan label = the profile view name, at the line start (outside the ditch), along the first
+        # segment, kept readable (never upside down), a little off the line
+        (x0, y0), (x1, y1) = line[0], line[1]
+        x, y, rot = label_place(x0, y0, x1, y1, PROFILE.label_offset)
+        txt = DBText()
+        txt.SetDatabaseDefaults()
+        txt.TextString = name
+        txt.Height = PROFILE.label_height
+        txt.Rotation = rot
+        txt.Position = Point3d(x, y, 0.0)
+        txt.Layer = _LABEL
+        ms.AppendEntity(txt)
+        tx.AddNewlyCreatedDBObject(txt, True)
 
         opts = PolylineOptions()
         opts.PlineId = pl.ObjectId

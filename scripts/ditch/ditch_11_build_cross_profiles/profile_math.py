@@ -59,6 +59,20 @@ def station_of(line: list[P2], x: float, y: float) -> tuple[float, float]:
     return best
 
 
+def label_place(
+    x0: float, y0: float, x1: float, y1: float, offset: float
+) -> tuple[float, float, float]:
+    """(x, y, rotation rad) of a plan label at the line start (x0, y0) along the first segment toward
+    (x1, y1): rotation folded into (-90°, 90°] so the text is never upside down; the insertion point is
+    shifted `offset` to the text's left (above the line in the text's own frame)."""
+    rot = math.atan2(y1 - y0, x1 - x0)
+    if rot > math.pi / 2.0 + 1e-9:
+        rot -= math.pi
+    elif rot <= -math.pi / 2.0 + 1e-9:
+        rot += math.pi
+    return x0 - math.sin(rot) * offset, y0 + math.cos(rot) * offset, rot
+
+
 def line_length(line: list[P2]) -> float:
     return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line, line[1:]))
 

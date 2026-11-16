@@ -12,6 +12,7 @@ sys.path.insert(
 
 from profile_math import (  # noqa: E402
     apron_polygon,
+    label_place,
     line_length,
     section_line,
     station_of,
@@ -54,6 +55,18 @@ poly = apron_polygon(21.0, 96.0, 0.6, 0.985, 0.41, 1.19, -0.2)
 check("apron closed", poly[0][0] - poly[-1][0], 0.0)
 check("apron bottom z", poly[1][1], 95.59)
 check("apron far station", poly[3][0], 22.19)
+
+# label: along +x -> rotation 0, offset up; along -x (leftward) -> folded to 0, never upside down
+import math  # noqa: E402
+
+x, y, r = label_place(0.0, 0.0, 10.0, 0.0, 0.5)
+check("label rot +x", r, 0.0)
+check("label offset y", y, 0.5)
+x, y, r = label_place(0.0, 0.0, -10.0, 0.0, 0.5)
+check("label rot -x folded", r, 0.0)
+x, y, r = label_place(0.0, 0.0, 0.0, -10.0, 0.5)
+check("label rot down folded to +90", r, math.pi / 2.0)
+check("label offset x for +90", x, -0.5)
 
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)
