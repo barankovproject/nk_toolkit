@@ -60,6 +60,32 @@ def station_of(line: list[P2], x: float, y: float) -> tuple[float, float]:
     return best
 
 
+def chamfer_start(conn: list[P3], along: float) -> Optional[P3]:
+    """Point B on the connector `along` m along the slope before its end (the exit): plan distance
+    along / hypot(1, g), g = the connector's overall fall per plan m -- the same B ditch_09 cuts the top
+    from. None for a connector shorter than that."""
+    run = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(conn, conn[1:]))
+    if run <= 1e-6:
+        return None
+    g = (conn[0][2] - conn[-1][2]) / run
+    d = along / math.hypot(1.0, g)
+    if d >= run:
+        return None
+    target = run - d
+    acc = 0.0
+    for a, b in zip(conn, conn[1:]):
+        seg = math.hypot(b[0] - a[0], b[1] - a[1])
+        if acc + seg >= target - 1e-12 and seg > 1e-12:
+            f = (target - acc) / seg
+            return (
+                a[0] + (b[0] - a[0]) * f,
+                a[1] + (b[1] - a[1]) * f,
+                a[2] + (b[2] - a[2]) * f,
+            )
+        acc += seg
+    return None
+
+
 def ditch_issues(
     z_bottom_end: float,
     apron_z0: Optional[float],

@@ -9,6 +9,7 @@
     "inf_mdp_view":   { "color": 7, "lineweight": "default", "linetype": "Continuous" },
     "inf_mdp_bottom": { "color": 6, "lineweight": 0.4, "linetype": "Continuous" },
     "inf_mdp_apron":  { "color": 3, "lineweight": 0.5, "linetype": "Continuous" },
+    "inf_mdp_slope":  { "color": 5, "lineweight": 0.4, "linetype": "Continuous" },
     "inf_mdp_label":  { "color": 7, "lineweight": "default", "linetype": "Continuous" },
     "inf_mdp_label_bad": { "color": 1, "lineweight": 0.7, "linetype": "Continuous" }
   }

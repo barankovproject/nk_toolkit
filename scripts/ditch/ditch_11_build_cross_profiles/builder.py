@@ -40,6 +40,7 @@ from .config import PROFILE
 from .layers import ensure_filter, ensure_layers
 from .profile_math import (
     apron_polygon,
+    chamfer_start,
     ditch_issues,
     label_place,
     line_length,
@@ -54,6 +55,9 @@ _LOG_PREFIX = "build_cross_profiles"
 _PREFIX = "inf_mdp_"
 _LINE, _ALIGN, _VIEW = "inf_mdp_line", "inf_mdp_align", "inf_mdp_view"
 _BOTTOM, _APRON = "inf_mdp_bottom", "inf_mdp_apron"
+_SLOPE = (
+    "inf_mdp_slope"  # the cut-down slope top over the last chamfer_len m, in the view
+)
 _LABEL = "inf_mdp_label"  # plan label next to each ditch = its profile view name
 _LABEL_BAD = (
     "inf_mdp_label_bad"  # the same for problem ditches: red, thick (layers.json)
@@ -438,7 +442,18 @@ class CrossProfileBuilder:
                     s0, z_toe, g["s_bl"], g["s_br"], g["depth"], g["s_q"], g["z_q"]
                 )
                 apron_note = f"apron at sta {s0:.2f} L={g['s_q']:.2f}"
-        zs = [z for _, z in sz] + [z for _, z in poly]
+        # new slope (user 2026-11-16): the top cut over the last chamfer_len m along the slope -- from the
+        # slope surface at the chamfer start B straight down to the connector exit X (same B as ditch_09)
+        cut: list[tuple[float, float]] = []
+        if CONFIG.connector_to_ground and conn is not None and apron is not None:
+            b = chamfer_start(conn, CONFIG.chamfer_len)
+            if b is not None:
+                zb_top = elev(b[0], b[1])
+                if zb_top is not None:
+                    s_b, _ = station_of(line, b[0], b[1])
+                    s_x, _ = station_of(line, conn[-1][0], conn[-1][1])
+                    cut = [(s_b, zb_top), (s_x, conn[-1][2])]
+        zs = [z for _, z in sz] + [z for _, z in poly] + [z for _, z in cut]
         z_lo, z_hi = min([z_lo] + zs), max([z_hi] + zs)
         pv.ElevationRangeMode = ElevationRangeType.UserSpecified
         pv.ElevationMin = math.floor(z_lo - PROFILE.elev_margin)
@@ -447,6 +462,8 @@ class CrossProfileBuilder:
         drawn = [self._draw_in_view(pv, sz, _BOTTOM, False, ms, tx)]
         if poly:
             drawn.append(self._draw_in_view(pv, poly, _APRON, True, ms, tx))
+        if cut:
+            drawn.append(self._draw_in_view(pv, cut, _SLOPE, False, ms, tx))
 
         # problems -> the plan label goes red / bold with the reasons appended
         issues = ditch_issues(

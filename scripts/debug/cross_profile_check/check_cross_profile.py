@@ -12,6 +12,7 @@ sys.path.insert(
 
 from profile_math import (  # noqa: E402
     apron_polygon,
+    chamfer_start,
     ditch_issues,
     label_place,
     line_length,
@@ -92,6 +93,17 @@ for args, want in (
     lines.append(
         f"{'OK  ' if got == want else 'FAIL'} issues {args}: got {got} want {want}"
     )
+
+# chamfer start: straight connector (0,0,10) -> (6,0,6), 1 m along the slope before its end
+b = chamfer_start([(0.0, 0.0, 10.0), (3.0, 0.0, 8.0), (6.0, 0.0, 6.0)], 1.0)
+d_pl = 1.0 / math.hypot(1.0, 4.0 / 6.0)
+check("chamfer B x", b[0] if b else -1.0, 6.0 - d_pl)
+check("chamfer B z", b[2] if b else -1.0, 10.0 - 4.0 / 6.0 * (6.0 - d_pl))
+check(
+    "short connector -> None",
+    0.0 if chamfer_start([(0.0, 0.0, 1.0), (0.5, 0.0, 0.9)], 1.0) is None else 1.0,
+    0.0,
+)
 
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)
