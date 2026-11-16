@@ -26,7 +26,7 @@ def apron_geometry(
     (fill_m = its plan run per m of drop); `elev` should be the natural ground. Without: the start is the
     подошва on `elev` and the front face continues the fill slope fitted behind it (old behaviour).
 
-    Keys: d0 (ditch bottom depth under the apron start, conn mode), origin (x, y, z_toe), u (plan unit fall direction), fill_m, fitted (False = TRENCH.apron_fill_m
+    Keys: origin (x, y, z_toe), u (plan unit fall direction), fill_m, fitted (False = TRENCH.apron_fill_m
     fallback), depth, s_bl, s_br, s_q, z_q (s along u from the start, z relative to z_toe; see
     trench_math.apron_section). None if the line is degenerate.
     """
@@ -42,13 +42,8 @@ def apron_geometry(
         else 0.0
     )
     drop = conn[0][2] - conn[-1][2] if conn else 0.0
-    d0 = 0.0
     if conn and run > 1e-6 and drop > 1e-6:
-        # the apron at the подошва on the ground; the ditch bottom ends d0 under it (thin fill / dug in,
-        # user 2026-11-16) and the front face continues it
-        zg = elev(xa, ya)
-        z_toe = zg if zg is not None and zg > za else za
-        d0 = z_toe - za
+        z_toe = za
         fill_m = run / drop
         fit = True
     else:
@@ -69,10 +64,9 @@ def apron_geometry(
 
     depth = TRENCH.apron_solid_depth
     s_bl, s_br, s_q, z_q = apron_section(
-        fill_m, depth, TRENCH.apron_bottom_len, TRENCH.apron_back_m, ground, d0=d0
+        fill_m, depth, TRENCH.apron_bottom_len, TRENCH.apron_back_m, ground
     )
     return {
-        "d0": d0,
         "origin": (xa, ya, z_toe),
         "u": (ux, uy),
         "fill_m": fill_m,

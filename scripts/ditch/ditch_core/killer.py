@@ -190,39 +190,6 @@ def exit_line(
     return (g, s_x) if s_x is not None else None
 
 
-def toe_line(
-    z_bot: float,
-    z_surf: Any,
-    s_toe: float,
-    along: float,
-    depth_perp: float,
-    iters: int = 6,
-) -> Optional[float]:
-    """Straight connector bottom from (0, z_bot) to the подошва s_toe (user 2026-11-16: the apron always
-    at the подошва): at B -- `along` m along the bottom before s_toe -- it is `depth_perp` under the slope
-    surface z_surf, perpendicular to the slope. On thin fill it runs into the natural ground near the toe
-    (dug in). Returns g (bottom fall per plan m) or None (too short / surface missing)."""
-    g = None
-    d = along
-    for _ in range(iters):
-        s_b = s_toe - d
-        if s_b <= 0.05:
-            return None
-        z0 = z_surf(s_b)
-        lo, hi = max(0.0, s_b - 0.25), min(s_toe, s_b + 0.25)
-        za, zc = z_surf(lo), z_surf(hi)
-        if z0 is None or za is None or zc is None or hi - lo <= 1e-6:
-            return None
-        k = (za - zc) / (hi - lo)  # slope fall per plan m
-        z_b = z0 - depth_perp * math.hypot(1.0, k)  # perpendicular offset -> vertical
-        g = (z_bot - z_b) / s_b
-        d_new = along / math.hypot(1.0, g)
-        if abs(d_new - d) < 1e-4:
-            break
-        d = d_new
-    return g
-
-
 def build_killer_fall(
     surface: Any,
     bot: tuple[float, float, float],
@@ -302,26 +269,25 @@ def build_killer_fall(
                 return z_foot - k_end * (s - s_foot)
             return z_surf_raw(s)
 
-        # подошва = where the откос meets the natural ground: the surface edge, or on a clipped corridor
-        # where the extended откос comes down to the ground (user 2026-11-16: just extend it and build)
-        s_toe = s_foot
-        if k_end is not None:
-            s_c = bottom_exit(z_surf, z_ground, s_foot + cfg.max_reach)
-            if s_c is not None and s_c > s_foot:
-                s_toe = s_c
-        # the apron always at the подошва (user 2026-11-16, CD_1С_014 thin fill): straight bottom with
-        # connector_depth_toe perpendicular under the откос 1 m before the подошва, running to the
-        # подошва itself (dug into the ground on thin fill)
-        g = toe_line(bot[2], z_surf, s_toe, cfg.chamfer_len, cfg.connector_depth_toe)
-        if g is not None and g <= 0.0:
-            return None  # the bottom would run uphill: no connector / apron
-        if g is not None:
-            z_x = bot[2] - g * s_toe
-            z_far = z_ground(s_toe + cfg.apron_len)
-            far = pt(s_toe + cfg.apron_len, z_far if z_far is not None else z_x)
+        ex = exit_line(
+            bot[2],
+            z_surf,
+            z_ground,
+            s_foot,
+            cfg.chamfer_len,
+            cfg.connector_depth_toe,
+            s_hi=s_foot + (cfg.max_reach if k_end is not None else 2.0),
+        )
+        if ex is not None and ex[0] <= 0.0:
+            return None  # the bottom would run uphill to the exit: no connector / apron
+        if ex is not None:
+            g, s_x = ex
+            z_x = bot[2] - g * s_x
+            z_far = z_ground(s_x + cfg.apron_len)
+            far = pt(s_x + cfg.apron_len, z_far if z_far is not None else z_x)
             return Killer(
                 bot,
-                pt(s_toe, z_x),
+                pt(s_x, z_x),
                 far,
                 has_connector=True,
                 surface_gap=gap if k_end is not None else 0.0,

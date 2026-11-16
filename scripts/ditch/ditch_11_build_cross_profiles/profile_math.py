@@ -143,13 +143,11 @@ def apron_polygon(
     depth: float,
     s_q: float,
     z_q: float,
-    d0: float = 0.0,
 ) -> list[tuple[float, float]]:
     """Closed (station, elevation) outline of the apron section (trench_math.apron_section frame shifted
-    to the подошва station sta0 and elevation z_toe): подошва -> [ditch bottom d0 under it] -> bottom
-    start -> bottom end -> far top -> back. First point = the apron start, [-2] = the far top."""
-    near = [(sta0, z_toe)] + ([(sta0, z_toe - d0)] if d0 > 1e-3 else [])
-    return near + [
+    to the подошва station sta0 and elevation z_toe): подошва -> bottom start -> bottom end -> far top."""
+    return [
+        (sta0, z_toe),
         (sta0 + s_bl, z_toe - depth),
         (sta0 + s_br, z_toe - depth),
         (sta0 + s_q, z_toe + z_q),

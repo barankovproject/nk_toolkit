@@ -48,14 +48,11 @@ the same direction. A подошва within 0.1 m of the бровка -> no conn
 connector on the extended skewed line (`build_killer`), still used by the legacy `ditch_core` builder.
 Connector bottom (user scheme 2026-11-16, profile along the ditch; `CONFIG.connector_to_ground`, ON), with
 the natural ground TIN (`CONFIG.ground_surface_name`, "Земля (новая)") found: one straight line from
-`ditch.bot` (0.4 under the surface) to the подошва X, `connector_depth_toe` (0.3) PERPENDICULAR to the
-slope under its surface at B, `chamfer_len` (1.0) along the bottom before X (`killer.toe_line`). The apron
-ALWAYS starts at the подошва (user, CD_1С_014 thin fill: the earlier "exit where the bottom meets the
-ground" jumped metres up the slope); there the bottom is ~0.35 under the ground (dug in), the apron solid
-gets a vertical near face of that height and its front face continues the bottom (`apron_geometry` d0).
-`ditch_09` cuts the top over B -> X from the slope surface down to the подошва on the ground. Clipped
-corridor (surface edge > `surface_gap_tol` above the ground): the откос is extended with its last-metre
-grade down to the ground and that is the подошва (`Killer.surface_gap`, WARN in the ditch_04 log only).
+`ditch.bot` (0.4 under the surface), `connector_depth_toe` (0.3) PERPENDICULAR to the slope under its
+surface at the chamfer start B, ending at X where it meets the natural ground under the fill; B is
+`chamfer_len` (1.0) along the slope before X (`killer.exit_line`, fixed-point iteration; ~0.7 m above the
+подошва on 1:1.5 fill over 1:6 ground, more on thin fill). The apron starts at X; `ditch_09` cuts the top
+over B -> X from the slope surface down to X and builds the apron front face on the bottom grade.
 `connector_bend_before_toe` (OFF): the earlier variant with a bottom bend 1 m before the подошва instead.
 No connector / apron when there is no real откос насыпи (user 2026-11-16): the surface drops less than
 `min_fill_drop` (0.5) from the main ditch end to the подошва (terrain rising / level, cut on both sides),

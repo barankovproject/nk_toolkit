@@ -250,62 +250,6 @@ check(
     0.0,
 )
 
-# toe_line ("гаситель всегда на подошве"): slope 1:1.5 from (0, 10) to the toe at s=6 (z=6), bottom from 9.6;
-# 0.3 perpendicular under the slope 1 m (along the bottom) before the toe; the bottom reaches s=6 under the toe
-from ditch_core.killer import toe_line  # noqa: E402
-
-g_t = toe_line(9.6, surf, 6.0, 1.0, 0.3)
-assert g_t is not None
-s_bt = 6.0 - 1.0 / math.hypot(1.0, g_t)
-check(
-    "toe_line 0.3 perpendicular at B",
-    (surf(s_bt) - (9.6 - g_t * s_bt)) / math.hypot(1.0, 1 / 1.5),
-    0.3,
-    0.003,
-)
-d0_t = 6.0 - (9.6 - g_t * 6.0)
-lines.append(f"  toe_line: grade {g_t:.3f}, bottom {d0_t:.3f} under the toe")
-check("toe_line bottom under the toe", 1.0 if 0.2 < d0_t < 0.45 else 0.0, 1.0, 0)
-
-# apron with d0 = 0.36 (the bottom under the подошва): front face from there, vertical near face at s=0
-s_bl6, s_br6, s_q6, z_q6 = apron_section(
-    1.5, 0.41, 0.385, 0.5, lambda s: -s / 6.0, d0=0.36
-)
-check("apron d0: bottom start", s_bl6, (0.41 - 0.36) * 1.5)
-pl6, cr6 = apron_planes(
-    (0.0, 0.0, 100.0),
-    (1.0, 0.0),
-    1.5,
-    0.41,
-    s_br6,
-    0.5,
-    s_q6,
-    z_q6,
-    1.2,
-    2.07,
-    0.5,
-    0.36,
-)
-
-
-def worst6(p):
-    return min(sum((p[i] - q[i]) * n[i] for i in range(3)) for q, n in pl6)
-
-
-check("apron d0: 7 planes", len(pl6), 7, 0)
-check(
-    "apron d0: point on the near wall inside",
-    1.0 if worst6((0.01, 0.0, 100.0 - 0.2)) > 0 else 0.0,
-    1.0,
-    0,
-)
-check(
-    "apron d0: point before the wall outside",
-    1.0 if worst6((-0.02, 0.0, 100.0 - 0.2)) < 0 else 0.0,
-    1.0,
-    0,
-)
-
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)
