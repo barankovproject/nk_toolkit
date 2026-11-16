@@ -99,10 +99,11 @@ def ditch_issues(
     in); 'apron_rises' (the apron's far top is above its start by > tol -- ground rises past the подошва);
     'surface_short' (the connector ends past the trasse surface edge: the corridor model stops above the
     natural ground and the откос was extended). expect_apron False (no connector: ditch_04 found no
-    откос насыпи, cut on both sides) -> a missing apron is not a problem."""
+    откос насыпи, cut on both sides) -> 'no_fill' instead of 'no_apron' (still marked: the user wants to
+    see every ditch without an apron, 2026-11-16)."""
     out = ["surface_short"] if surface_short else []
     if apron_z0 is None:
-        return out + (["no_apron"] if expect_apron else [])
+        return out + (["no_apron"] if expect_apron else ["no_fill"])
     if apron_z0 - z_bottom_end > tol:
         out.append("apron_above")
     if apron_z_far is not None and apron_z_far - apron_z0 > tol:

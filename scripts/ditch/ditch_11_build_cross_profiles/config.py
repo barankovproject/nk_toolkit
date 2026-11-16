@@ -25,6 +25,7 @@ class ProfileParams:
     issue_tol = 0.05
     issue_text = {
         "no_apron": "нет гасителя",
+        "no_fill": "нет откоса насыпи, нет гасителя",
         "apron_above": "гаситель выше дна канавы",
         "apron_rises": "рельеф за гасителем выше",
         "surface_short": "коридор не доходит до земли",

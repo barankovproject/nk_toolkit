@@ -112,9 +112,9 @@ lines.append(
 )
 
 got = ditch_issues(100.0, None, None, 0.05, expect_apron=False)
-fails += 0 if got == [] else 1
+fails += 0 if got == ["no_fill"] else 1
 lines.append(
-    f"{'OK  ' if got == [] else 'FAIL'} issues no connector, no apron -> fine: {got}"
+    f"{'OK  ' if got == ['no_fill'] else 'FAIL'} issues no connector, no apron -> no_fill: {got}"
 )
 
 lines.append(f"=== DONE: fails={fails} ===")
