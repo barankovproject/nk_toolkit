@@ -180,6 +180,24 @@ def solve_ditch(
             pick is None or _band_dist(pick_opp[1]) < _band_dist(pick[1])
         ):
             candidates, data, pick = candidates_opp, data_opp, pick_opp
+    if pick is None and force_start_nside is None:
+        # the classified start cannot drain to the other bank at any skew (e.g. both banks fill and the
+        # bigger fill is the higher one): fall back to the other bank as the start, so the ditch is still
+        # built (the pre-2026-11-16 "higher bank = start" outcome)
+        cut_side = "b" if cut_side == "a" else "a"
+        cut_dir = up_n if cut_side == "a" else down_n
+        perp_cut = (-cut_dir[1], cut_dir[0])
+        pc_dot = perp_cut[0] * ax + perp_cut[1] * ay
+        sgn = -descend_along if pc_dot > 0 else descend_along
+        candidates, data = _search(sgn)
+        pick = pick_theta(candidates, cfg.slope_min, cfg.slope_max)
+        if pick is None or _band_dist(pick[1]) > 0.0:
+            candidates_opp, data_opp = _search(-sgn)
+            pick_opp = pick_theta(candidates_opp, cfg.slope_min, cfg.slope_max)
+            if pick_opp is not None and (
+                pick is None or _band_dist(pick_opp[1]) < _band_dist(pick[1])
+            ):
+                candidates, data, pick = candidates_opp, data_opp, pick_opp
     if pick is None:
         return None
     th_sel, slope_sel = pick

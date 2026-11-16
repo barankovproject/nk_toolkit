@@ -74,8 +74,9 @@ def classify_start_side(
     бровка (rise > eps metres); the end is the fill side (rise < −eps, откос
     насыпи). The откос sign wins over height: a single clear cut bank is the
     start even if it is LOWER than the other bank (подошва выемки can sit below
-    the бровка насыпи — НК station 280). Only when the откос gives no answer
-    (both cut, both fill, or both unknown) does height decide: higher = start.
+    the бровка насыпи — НК station 280). Fill on both sides: the bigger drop is the
+    end. Only when the откос gives no answer (both cut, two similar fills, or both
+    unknown) does height decide: higher = start.
     """
     a_cut = rise_a is not None and rise_a > eps
     a_fill = rise_a is not None and rise_a < -eps
@@ -92,7 +93,12 @@ def classify_start_side(
         return "b"
     if b_fill and not a_fill:
         return "a"
-    # откос is no help (both cut / both fill / both unknown) → higher bank
+    # fill on both sides → the bigger откос насыпи is the END, where the connector + apron go (user
+    # 2026-11-16, CD_1С_035: -6.30 vs -1.08 drained to the small one, apron into rising ground)
+    if a_fill and b_fill and rise_a is not None and rise_b is not None:
+        if abs(rise_a - rise_b) > eps:
+            return "b" if rise_a < rise_b else "a"
+    # откос is no help (both cut / both unknown / two similar fills) → higher bank
     return "a" if z_a >= z_b else "b"
 
 

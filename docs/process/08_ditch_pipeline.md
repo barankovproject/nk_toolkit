@@ -54,6 +54,10 @@ surface at the chamfer start B, ending at X where it meets the natural ground un
 подошва on 1:1.5 fill over 1:6 ground, more on thin fill). The apron starts at X; `ditch_09` cuts the top
 over B -> X from the slope surface down to X and builds the apron front face on the bottom grade.
 `connector_bend_before_toe` (OFF): the earlier variant with a bottom bend 1 m before the подошва instead.
+Start / end side (`geometry.classify_start_side`): a single cut bank is the start, a single fill bank the
+end; fill on BOTH sides (2026-11-16, CD_1С_035) -> the bigger fill drop is the end (connector + apron);
+otherwise the higher bank is the start. If the chosen start cannot drain to the other bank at any skew,
+`solve_ditch` falls back to the other bank as the start.
 No connector / apron when there is no real откос насыпи (user 2026-11-16): the surface drops less than
 `min_fill_drop` (0.5) from the main ditch end to the подошва (terrain rising / level, cut on both sides),
 or the bottom would run uphill to the exit -> the ditch just ends at the бровка (`ditch_11` does not mark

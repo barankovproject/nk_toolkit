@@ -255,6 +255,22 @@ s_bl7, s_br7, s_q7, z_q7 = apron_section(1.7, 0.41, 0.385, 0.5, lambda s: s / 6.
 check("rising ground: far top level", z_q7, 0.0, 0.002)
 check("rising ground: back face to z=0", s_q7, s_br7 + 0.41 * 0.5, 0.002)
 
+# start side (ditch_core.geometry.classify_start_side): fill on both sides -> the bigger fill is the END
+from ditch_core.geometry import classify_start_side  # noqa: E402
+
+for args, want in (
+    ((-6.30, 2090.3, -1.08, 2089.9), "b"),  # CD_1С_035: a = big fill -> end; start b
+    ((-1.08, 2089.9, -6.30, 2090.3), "a"),
+    ((-1.0, 100.0, -1.2, 101.0), "b"),  # similar fills -> higher bank (b)
+    ((2.0, 99.0, -3.0, 100.0), "a"),  # single cut -> start, regardless of height
+    ((None, 100.0, -2.0, 101.0), "a"),  # single fill -> end
+):
+    got = classify_start_side(*args)
+    fails += 0 if got == want else 1
+    lines.append(
+        f"{'OK  ' if got == want else 'FAIL'} start side {args}: got {got} want {want}"
+    )
+
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)
