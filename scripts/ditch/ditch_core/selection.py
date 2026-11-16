@@ -58,6 +58,22 @@ def find_alignment_and_surface(
     return aligns[a_match[0]], surfaces[s_match[0]]
 
 
+def find_surface(tx: Any, name: str) -> Optional[Any]:
+    """TIN surface by fuzzy name, or None (blank name / no match)."""
+    if not name:
+        return None
+    surfaces: list[Any] = []
+    for oid in CivilApplication.ActiveDocument.GetSurfaceIds():
+        try:
+            ent = tx.GetObject(oid, OpenMode.ForRead)
+            if isinstance(ent, TinSurface):
+                surfaces.append(ent)
+        except Exception:
+            continue
+    m = find_best_match(name, [s.Name for s in surfaces])
+    return surfaces[m[0]] if m is not None else None
+
+
 def selected_ditch_station(
     trigger: Any, tx: Any, psd_id: Any
 ) -> Optional[tuple[str, float]]:

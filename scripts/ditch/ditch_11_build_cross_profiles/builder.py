@@ -340,7 +340,16 @@ class CrossProfileBuilder:
         apron_note = "no apron"
         poly = []
         if apron is not None:
-            g = apron_geometry(apron, elev)
+            # same section as the ditch_09 solid: natural ground past the connector exit, front face
+            # continuing the connector bottom
+
+            def elev_ground(x: float, y: float) -> Optional[float]:
+                try:
+                    return float(ground.FindElevationAtXY(x, y))
+                except _ANY_ERROR:
+                    return None
+
+            g = apron_geometry(apron, elev_ground, conn)
             if g is not None:
                 ox_, oy_, z_toe = g["origin"]
                 s0, _ = station_of(line, ox_, oy_)

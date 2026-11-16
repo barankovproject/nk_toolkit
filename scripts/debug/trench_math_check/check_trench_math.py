@@ -152,6 +152,26 @@ check("outline first x (from section 1)", out[0][0], 1.0)
 check("outline last right y", out[-1][1], -0.85)
 check("outline last x", out[-1][0], 1.0)
 
+# connector exit (ditch_core.killer.bottom_exit): fill 1:1.5 from the бровка (s=0, z=10) to the toe at s=6
+# (z=6), natural ground under / past it falling 1:6 through the toe; bottom 0.4 under the бровка, 0.3 under
+# the toe -> crosses the ground where z_line = z_ground: 9.6 - g*s = 6 - (s - 6)/6, g = (9.6 - 5.7)/6
+from ditch_core.killer import bottom_exit  # noqa: E402
+
+g_b = (9.6 - 5.7) / 6.0
+s_x = bottom_exit(lambda s: 9.6 - g_b * s, lambda s: 6.0 - (s - 6.0) / 6.0, 8.0)
+check(
+    "exit before the toe",
+    s_x if s_x is not None else -1.0,
+    (9.6 - 7.0) / (g_b - 1 / 6.0),
+    0.001,
+)
+lines.append(f"  exit {6.0 - s_x:.3f} m before the toe (plan)")
+check(
+    "no crossing -> None",
+    0.0 if bottom_exit(lambda s: 0.0, lambda s: -1.0, 5.0) is None else 1.0,
+    0.0,
+)
+
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)

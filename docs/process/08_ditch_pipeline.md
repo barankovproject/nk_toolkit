@@ -46,6 +46,11 @@ extended); there the axis bends and the connector runs along the trasse normal t
 (station of the бровка point) to the подошва (surface edge), the apron starts at the подошва and runs `apron_len` (1.2) past it along
 the same direction. A подошва within 0.1 m of the бровка -> no connector. False = the old
 connector on the extended skewed line (`build_killer`), still used by the legacy `ditch_core` builder.
+Since 2026-11-16, with the natural ground TIN (`CONFIG.ground_surface_name`, "Земля (новая)") found: the
+connector bottom is a straight line from `ditch.bot` through `connector_depth_toe` (0.3, vertical on the
+axis) under the подошва and ends where it meets the natural ground under the fill (`killer.bottom_exit`,
+~0.6 m above the подошва); the apron starts there. `ditch_09` cuts the top over the last `chamfer_len`
+(1.0 along the slope) down to that exit and builds the apron front face on the connector bottom grade.
 
 ## Step 6 — one command
 

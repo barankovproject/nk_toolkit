@@ -24,6 +24,8 @@ from ditch_core.property_sets import ensure_cd_psd, ensure_part_psd, tag_ditch, 
 from ditch_core.config import CANAL, CONFIG, layer_for_trasse
 
 from .layers import ensure_md_filter, ensure_md_layer, ensure_md_layers
+from ditch_core.selection import find_surface
+
 from .selection import collect_marker_stations, find_alignment_and_surface
 from .volumes import ditch_volumes
 
@@ -127,6 +129,15 @@ class MarkedDitchBuilder:
                     align_name = align.Name
                     surf_name = surface.Name
                     log(f"alignment '{align_name}', surface '{surf_name}'")
+                    # natural ground: the connector bottom ends where it meets it (killer.build_killer_fall)
+                    self._ground = find_surface(tx, CONFIG.ground_surface_name)
+                    log(
+                        f"ground surface '{self._ground.Name}'"
+                        if self._ground is not None
+                        else f"ground surface '{CONFIG.ground_surface_name}' not found -- "
+                        "connectors end on the подошва",
+                        "INFO" if self._ground is not None else "WARN",
+                    )
 
                     sta_end = float(align.EndingStation)
                     sta_start = float(align.StartingStation)
@@ -310,7 +321,11 @@ class MarkedDitchBuilder:
                 killer = None
             elif CONFIG.connector_along_fall_line:
                 killer = build_killer_fall(
-                    surface, ditch.bot, self._fall_dir(align_w, sta, ditch.bot), CONFIG
+                    surface,
+                    ditch.bot,
+                    self._fall_dir(align_w, sta, ditch.bot),
+                    CONFIG,
+                    getattr(self, "_ground", None),
                 )
             else:
                 killer = build_killer(

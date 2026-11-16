@@ -37,7 +37,7 @@ from ditch_core.config import (
     layer_for_trasse,
     trasse_for_layer,
 )
-from ditch_core.selection import find_alignment_and_surface
+from ditch_core.selection import find_alignment_and_surface, find_surface
 
 from .apron import apron_geometry
 from .config import TRENCH
@@ -129,6 +129,13 @@ class CrossTrenchDrawer:
                         tx, CONFIG.alignment_name, CONFIG.surface_name
                     )
                     log(f"surface '{surface.Name}'")
+                    # natural ground for the apron past the connector exit (corridor surface ends at the
+                    # подошва); not found -> the trasse surface
+                    self._ground = find_surface(tx, CONFIG.ground_surface_name)
+                    log(
+                        f"ground surface: "
+                        f"{repr(self._ground.Name) if self._ground is not None else 'NOT FOUND -- trasse surface used'}"
+                    )
                     ms = tx.GetObject(db.CurrentSpaceId, OpenMode.ForWrite)
 
                     purged = 0
@@ -257,30 +264,43 @@ class CrossTrenchDrawer:
         b_left: list[P3] = []
         b_right: list[P3] = []
         widths: list[float] = []
-        normals: list[
-            tuple[float, float]
-        ] = []  # left normal per section (index = left / right index)
+        # left normal per section (index = left / right index)
+        normals: list[tuple[float, float]] = []
         bad: dict[str, int] = {}
 
         def section(
-            x: float, y: float, z: float, ux: float, uy: float, hb: float
+            x: float,
+            y: float,
+            z: float,
+            ux: float,
+            uy: float,
+            hb: float,
+            cap: Optional[float] = None,
         ) -> None:
-            """One cross-section: bottom (z, half width hb) -> both бровки + both bottom edges."""
+            """One cross-section: bottom (z, half width hb) -> both бровки + both bottom edges. `cap` = the
+            cut-down top level over the last chamfer_len m of the connector (the ground is lowered to it)."""
             nx, ny = -uy, ux
             normals.append((nx, ny))
+
+            def top(px: float, py: float) -> Optional[float]:
+                e = elev(px, py)
+                if cap is None:
+                    return e
+                return cap if e is None else min(e, cap)
+
             for side, out, b_out in ((1.0, left, b_left), (-1.0, right, b_right)):
                 w, st = daylight_offset(
                     z,
                     hb,
                     m,
-                    lambda w, side=side: elev(x + side * nx * w, y + side * ny * w),
+                    lambda w, side=side: top(x + side * nx * w, y + side * ny * w),
                     TRENCH.w_max,
                     TRENCH.scan,
                 )
                 if st != "ok":
                     bad[st] = bad.get(st, 0) + 1
                 px, py = x + side * nx * w, y + side * ny * w
-                out.append((px, py, elev(px, py) if st == "ok" else z + (w - hb) / m))
+                out.append((px, py, top(px, py) if st == "ok" else z + (w - hb) / m))
                 b_out.append((x + side * nx * hb, y + side * ny * hb, z))
                 widths.append(w)
 
@@ -307,6 +327,23 @@ class CrossTrenchDrawer:
         conn_note = "no connector"
         if conn is not None:
             cpath = AxisPath(conn)
+            # chamfer (user 2026-11-16): over the last chamfer_len m along the slope before the connector end
+            # (where its bottom meets the natural ground) the top is cut down linearly from the slope surface
+            # on the axis to that end point
+            g_c = (conn[0][2] - conn[-1][2]) / cpath.length if cpath.length > 0 else 0.0
+            ch_plan = min(cpath.length, CONFIG.chamfer_len / math.hypot(1.0, g_c))
+            s_b = cpath.length - ch_plan
+            xb_, yb_, zb_line, _, _ = cpath.at(s_b)
+            zb_top = elev(xb_, yb_)
+            if zb_top is None:
+                zb_top = zb_line + CONFIG.connector_depth_toe
+            z_end = conn[-1][2]
+
+            def cap_at(s: float) -> Optional[float]:
+                if apron is None or ch_plan <= 1e-6 or s < s_b - 1e-9:
+                    return None
+                return zb_top + (z_end - zb_top) * (s - s_b) / ch_plan
+
             for s in sample_params(cpath.length, TRENCH.sample_step)[1:]:
                 x, y, z_line, ux, uy = cpath.at(s)
                 hb = connector_half_bottom(
@@ -317,18 +354,20 @@ class CrossTrenchDrawer:
                     TRENCH.apron_w_near if apron is not None else TRENCH.bottom_w_end,
                     TRENCH.apron_transition if apron is not None else 0.0,
                 )
-                section(x, y, z_line, ux, uy, hb)
+                section(x, y, z_line, ux, uy, hb, cap_at(s))
             if apron is not None:
-                # last section = the apron's near top edge: the line ends on the ground at the подошва, so
-                # бровка = bottom corner (depth 0), the apron solid's near top corners
+                # last section = the apron's near top edge: the line ends on the ground, so бровка = bottom
+                # corner (depth 0), the apron solid's near top corners
                 for tops, bots in ((left, b_left), (right, b_right)):
                     tops[-1] = bots[-1]
             z_c1 = conn[-1][2]
             g1 = elev(conn[-1][0], conn[-1][1])
             conn_note = (
                 f"connector L={cpath.length:.2f} = ditch_04 line, depth {d_join:.2f} -> "
-                + (f"{g1 - z_c1:.2f}" if g1 is not None else "?")
-                + " at the end"
+                + (f"{zb_top - zb_line:.2f}" if apron is not None else "")
+                + f" at the chamfer start ({ch_plan:.2f} plan m before the end), "
+                + "surface over the end "
+                + (f"{g1 - z_c1:.2f}" if g1 is not None else "off the trasse surface")
             )
 
         top_layer = self._layer(_TOP, trasse, db, tx)
@@ -357,7 +396,7 @@ class CrossTrenchDrawer:
         apron_note = "no apron"
         if apron is not None:
             apron_note = self._draw_apron(
-                apron, elev, self._layer(_APRON, trasse, db, tx), ms, tx
+                apron, conn, self._layer(_APRON, trasse, db, tx), ms, tx, elev
             )
 
         # slope lining by type (connector length along the slope): plan outline + hatch from lining_back m
@@ -401,11 +440,28 @@ class CrossTrenchDrawer:
         return True
 
     def _draw_apron(
-        self, apron: list[P3], elev: Any, layer: str, ms: Any, tx: Any
+        self,
+        apron: list[P3],
+        conn: Optional[list[P3]],
+        layer: str,
+        ms: Any,
+        tx: Any,
+        elev_trasse: Any,
     ) -> str:
-        """End apron (щебень гаситель) as a Solid3d from the подошва (apron[0]) along the fall
-        (apron[0] -> apron[-1] in plan): a box sliced by the 6 half-spaces of trench_math.apron_planes."""
-        g = apron_geometry(apron, elev)
+        """End apron (щебень гаситель) as a Solid3d from apron[0] (where the connector bottom meets the
+        ground) along the fall (apron[0] -> apron[-1] in plan): a box sliced by the 6 half-spaces of
+        trench_math.apron_planes. Ground past it = the natural ground surface (trasse surface if absent)."""
+        ground = getattr(self, "_ground", None)
+
+        def elev_ground(x: float, y: float) -> Optional[float]:
+            if ground is None:
+                return elev_trasse(x, y)
+            try:
+                return float(ground.FindElevationAtXY(x, y))
+            except _ANY_ERROR:
+                return None
+
+        g = apron_geometry(apron, elev_ground, conn)
         if g is None:
             return "apron line degenerate -- skipped"
         z_toe = g["origin"][2]

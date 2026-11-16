@@ -91,6 +91,13 @@ class CrossDitchParams:
     # build_killer_fall apron: starts at the подошва, apron_len m long past it (scheme 2026-11-16: ~1.19;
     # ditch_09 builds the solid from the start point + direction, its length comes from the section)
     apron_len: float = 1.2
+    # Connector bottom down to the natural ground (user 2026-11-16): straight from the main ditch end
+    # through connector_depth_toe under the подошва (depth = vertical, on the axis), ends where it meets
+    # ground_surface_name under the fill; ditch_09 cuts the top over the last chamfer_len m (along the
+    # slope) down to that exit. Empty name / not found -> the connector ends on the подошва as before.
+    ground_surface_name: str = "Земля (новая)"
+    connector_depth_toe: float = 0.3
+    chamfer_len: float = 1.0
     cut_probe: float = 6.0
     cut_step: float = 0.25
     cut_fit_len: float = 2.0

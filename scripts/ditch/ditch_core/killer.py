@@ -73,11 +73,43 @@ def _surface_foot(
     return (lo_s, lo_z)
 
 
+def bottom_exit(
+    z_line: Any,
+    ground: Any,
+    s_hi: float,
+    step: float = 0.05,
+    tol: float = 1e-4,
+) -> Optional[float]:
+    """First s in (0, s_hi] where the ditch bottom line z_line(s) comes down to the natural ground
+    ground(s) (None = no ground there): the bottom starts above the ground under the fill and crosses
+    it near the подошва. Scan by `step`, then bisect. None if it never crosses."""
+    lo = 0.0
+    s = 0.0
+    while s < s_hi:
+        s = min(s + step, s_hi)
+        g = ground(s)
+        if g is None:
+            continue
+        if z_line(s) <= g:
+            hi = s
+            while hi - lo > tol:
+                mid = 0.5 * (lo + hi)
+                gm = ground(mid)
+                if gm is not None and z_line(mid) <= gm:
+                    hi = mid
+                else:
+                    lo = mid
+            return 0.5 * (lo + hi)
+        lo = s
+    return None
+
+
 def build_killer_fall(
     surface: Any,
     bot: tuple[float, float, float],
     fall: tuple[float, float],
     cfg: Any,
+    ground: Any = None,
 ) -> Optional[Killer]:
     """Connector + apron turned down the fill slope (Arhyz scheme, user 2026-11-11): the main ditch
     ends at its бровка насыпи end `bot`; there the axis bends and the connector runs along `fall` (unit
@@ -88,6 +120,12 @@ def build_killer_fall(
     connector_top = bot (the ditch is not extended); near = the подошва, far = apron_len past it, both
     at the подошва level. A подошва within 0.1 m of the бровка -> no connector (near = bot). None when
     the surface ends right at the бровка (no откос).
+
+    With `ground` (the natural ground TIN, user 2026-11-16): the connector bottom is a straight line
+    from `bot` through cfg.connector_depth_toe under the подошва (depth along the axis, vertical), i.e.
+    about parallel to the откос; it ends where it comes down to the natural ground under the fill
+    (bottom_exit, a little above the подошва) -- near = that exit point on the ground, the apron runs on
+    from it. No crossing found -> the old ending on the подошва.
     """
     fx, fy = fall
     foot = _surface_foot(
@@ -101,6 +139,26 @@ def build_killer_fall(
 
     def pt(s: float, z: float) -> tuple[float, float, float]:
         return (bot[0] + fx * s, bot[1] + fy * s, z)
+
+    def z_ground(s: float) -> Optional[float]:
+        try:
+            return float(ground.FindElevationAtXY(bot[0] + fx * s, bot[1] + fy * s))
+        except Exception:
+            return None
+
+    if s_foot > 0.1 and ground is not None:
+        g = (
+            bot[2] - (z_foot - cfg.connector_depth_toe)
+        ) / s_foot  # bottom fall per plan m
+
+        def z_line(s: float) -> float:
+            return bot[2] - g * s
+
+        s_x = bottom_exit(z_line, z_ground, s_foot + 2.0)
+        if s_x is not None and s_x > 0.1:
+            z_far = z_ground(s_x + cfg.apron_len)
+            far = pt(s_x + cfg.apron_len, z_far if z_far is not None else z_line(s_x))
+            return Killer(bot, pt(s_x, z_line(s_x)), far, has_connector=True)
 
     far = pt(s_foot + cfg.apron_len, z_foot)
     if s_foot <= 0.1:
