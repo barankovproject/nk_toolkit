@@ -8,6 +8,7 @@ import traceback
 from typing import Any, Optional
 
 import System
+from System.Reflection import BindingFlags
 from Autodesk.AutoCAD.ApplicationServices import Application
 from Autodesk.AutoCAD.DatabaseServices import (
     DBDictionary,
@@ -17,6 +18,7 @@ from Autodesk.AutoCAD.DatabaseServices import (
     Polyline3d,
     PolylineVertex3d,
 )
+from Autodesk.AutoCAD.EditorInput import PromptPointOptions, PromptStatus
 from Autodesk.AutoCAD.Geometry import Point2d, Point3d
 from Autodesk.Civil.ApplicationServices import CivilApplication
 from Autodesk.Civil.DatabaseServices import (
@@ -51,6 +53,7 @@ _BOTTOM, _APRON = "inf_mdp_bottom", "inf_mdp_apron"
 _CONNECTOR, _KILLER = "inf_md_connector", "inf_md_killer"
 _SOURCES = (CROSS_DITCH_LAYER, _CONNECTOR, _KILLER)
 _JOIN_TOL = 0.05  # m, a connector / apron belongs to the ditch whose end it starts at
+_STATUS_OK = int(PromptStatus.OK)
 
 P3 = tuple[float, float, float]
 
@@ -81,7 +84,27 @@ def _style_name(style: Any, tx: Any) -> str:
                 return str(p.GetValue(style, None))
             except _ANY_ERROR:
                 continue
-    return f"<unnamed {style.ObjectId}>"
+    # a getter hidden by the set-only redeclaration: look for get_Name on every base type
+    flags = (
+        BindingFlags.Instance
+        | BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.DeclaredOnly
+    )
+    t = style.GetType()
+    while t is not None:
+        m = t.GetMethod("get_Name", flags)
+        if m is not None:
+            try:
+                return str(m.Invoke(style, None))
+            except _ANY_ERROR:
+                pass
+        t = t.BaseType
+    try:
+        owner_type = tx.GetObject(style.OwnerId, OpenMode.ForRead).GetType().FullName
+    except _ANY_ERROR:
+        owner_type = "?"
+    return f"<unnamed {style.ObjectId} owner={owner_type}>"
 
 
 def _starting_at(lines: list[list[P3]], p: P3) -> Optional[list[P3]]:
@@ -122,6 +145,22 @@ class CrossProfileBuilder:
             doc = Application.DocumentManager.MdiActiveDocument
             db = doc.Database
             civdoc = CivilApplication.ActiveDocument
+            # grid origin: picked by the user (before anything is erased, so Esc leaves the drawing as is)
+            origin: Optional[tuple[float, float]] = PROFILE.grid_origin
+            if PROFILE.pick_origin:
+                ppr = doc.Editor.GetPoint(
+                    PromptPointOptions(
+                        "\nPick the insertion point of the profile views:"
+                    )
+                )
+                if int(ppr.Status) != _STATUS_OK:
+                    log("insertion point cancelled -- nothing changed", "WARN")
+                    log("=== DONE: profiles=0, errors=0 (cancelled) ===")
+                    return None
+                origin = (ppr.Value.X, ppr.Value.Y)
+            log(
+                f"grid origin: {origin if origin is not None else 'right of the drawing extents'}"
+            )
             lock = doc.LockDocument()
             try:
                 tx = db.TransactionManager.StartTransaction()
@@ -133,7 +172,7 @@ class CrossProfileBuilder:
                     tx.Dispose()
                 tx = db.TransactionManager.StartTransaction()
                 try:
-                    built = self._build_all(civdoc, db, tx, errors)
+                    built = self._build_all(civdoc, db, tx, errors, origin)
                     tx.Commit()
                 finally:
                     tx.Dispose()
@@ -190,7 +229,14 @@ class CrossProfileBuilder:
         )
 
     # ── build ────────────────────────────────────────────────────────────────
-    def _build_all(self, civdoc: Any, db: Any, tx: Any, errors: list[str]) -> int:
+    def _build_all(
+        self,
+        civdoc: Any,
+        db: Any,
+        tx: Any,
+        errors: list[str],
+        origin: Optional[tuple[float, float]],
+    ) -> int:
         log = self._log
         ground = self._surface(civdoc, tx, PROFILE.ground_surface)
         trasse_sf = self._surface(civdoc, tx, CONFIG.surface_name)
@@ -234,7 +280,7 @@ class CrossProfileBuilder:
                 return None
 
         ext_max = db.Extmax
-        ox, oy = PROFILE.grid_origin or (ext_max.X + PROFILE.grid_gap, ext_max.Y)
+        ox, oy = origin or (ext_max.X + PROFILE.grid_gap, ext_max.Y)
         cursor = [ox, oy]
         col = 0
         row_low = oy
@@ -380,7 +426,9 @@ class CrossProfileBuilder:
         e = pv.GeometricExtents
         self._log(
             f"  {name}: line L={line_length(line):.2f} ({len(line)} pts), bottom {len(sz)} pts "
-            f"(max off-line {max_off:.3f}), {apron_note}, elev {pv.ElevationMin:.0f}..{pv.ElevationMax:.0f}"
+            f"(max off-line {max_off:.3f}), {apron_note}, elev {pv.ElevationMin:.0f}..{pv.ElevationMax:.0f}, "
+            f"view at ({at[0]:.1f}, {at[1]:.1f}) extents ({e.MinPoint.X:.1f}, {e.MinPoint.Y:.1f})-"
+            f"({e.MaxPoint.X:.1f}, {e.MaxPoint.Y:.1f})"
         )
         return (e.MinPoint.X, e.MinPoint.Y), (e.MaxPoint.X, e.MaxPoint.Y)
 

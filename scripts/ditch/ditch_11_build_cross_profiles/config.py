@@ -15,7 +15,9 @@ class ProfileParams:
     # label sets: prefer an empty one so the plan is not cluttered with station labels
     label_hints = ("без", "no label", "_no", "none")
     name_prefix = "CD_"  # alignment / profile / profile view names; rerun erases everything with it
-    # profile view grid: None = to the right of the drawing extents (db.Extmax.X + grid_gap)
+    # profile view grid origin: picked in the drawing at run time (user 2026-11-16; Esc = nothing changed);
+    # pick_origin False -> grid_origin, None = right of the drawing extents (db.Extmax.X + grid_gap)
+    pick_origin = True
     grid_origin: Optional[tuple[float, float]] = None
     grid_cols = 4
     grid_gap = 20.0  # drawing units between views
