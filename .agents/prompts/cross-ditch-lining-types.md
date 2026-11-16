@@ -10,7 +10,7 @@ plan outline + hatch. Phase 2: ГСИ-М 3D solids. Phase 3: quantity ведом
 - Scheme facts: lining starts 1000 back from the бровка насыпи (both types); type 1 (ГСИ) is 250 wider than the
   бровки each side, goes down by its thickness under the ditch, continues down into the apron, side anchor
   trenches; both types have an upper anchor trench (300 deep on 3-3) and an anchor trench at the apron
-  (450 / 300 / 105 on the sections). Anchors А-1 step 1 m. Type 2 layers: ГСИ-М 170, геотекстиль, бентомат АСЛ 50.
+  (450 / 300 / 105 on the sections). Anchors А-1 step 1 m. Type 1 layers: ГСИ-М 170, геотекстиль, бентомат АСЛ 50.
 </context>
 
 <task>
