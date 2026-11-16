@@ -8,6 +8,7 @@ Stations = plan distance along it from 0 (the alignment is built from this polyl
 from __future__ import annotations
 
 import math
+from typing import Optional
 
 P2 = tuple[float, float]
 P3 = tuple[float, float, float]
@@ -57,6 +58,25 @@ def station_of(line: list[P2], x: float, y: float) -> tuple[float, float]:
             best = (run + t, off)
         run += seg
     return best
+
+
+def ditch_issues(
+    z_bottom_end: float,
+    apron_z0: Optional[float],
+    apron_z_far: Optional[float],
+    tol: float,
+) -> list[str]:
+    """Problem codes for one ditch (user 2026-11-16: mark them in red): 'no_apron' (no apron line /
+    geometry); 'apron_above' (the apron start is above the ditch bottom end by > tol -- water can't get
+    in); 'apron_rises' (the apron's far top is above its start by > tol -- ground rises past the подошва)."""
+    if apron_z0 is None:
+        return ["no_apron"]
+    out = []
+    if apron_z0 - z_bottom_end > tol:
+        out.append("apron_above")
+    if apron_z_far is not None and apron_z_far - apron_z0 > tol:
+        out.append("apron_rises")
+    return out
 
 
 def pk_label(station: float, prefix: str) -> str:

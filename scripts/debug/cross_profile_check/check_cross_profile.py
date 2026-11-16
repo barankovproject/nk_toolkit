@@ -12,6 +12,7 @@ sys.path.insert(
 
 from profile_math import (  # noqa: E402
     apron_polygon,
+    ditch_issues,
     label_place,
     line_length,
     pk_label,
@@ -78,6 +79,19 @@ for sta, want in (
     got = pk_label(sta, "ПК")
     fails += 0 if got == want else 1
     lines.append(f"{'OK  ' if got == want else 'FAIL'} pk {sta}: got {got} want {want}")
+
+for args, want in (
+    ((100.0, None, None, 0.05), ["no_apron"]),
+    ((100.0, 100.0, 99.8, 0.05), []),
+    ((100.0, 100.2, 100.0, 0.05), ["apron_above"]),
+    ((100.0, 100.0, 100.3, 0.05), ["apron_rises"]),
+    ((100.0, 100.04, 100.08, 0.05), []),
+):
+    got = ditch_issues(*args)
+    fails += 0 if got == want else 1
+    lines.append(
+        f"{'OK  ' if got == want else 'FAIL'} issues {args}: got {got} want {want}"
+    )
 
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)

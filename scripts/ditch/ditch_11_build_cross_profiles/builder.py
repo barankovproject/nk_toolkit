@@ -40,6 +40,7 @@ from .config import PROFILE
 from .layers import ensure_filter, ensure_layers
 from .profile_math import (
     apron_polygon,
+    ditch_issues,
     label_place,
     line_length,
     pk_label,
@@ -54,6 +55,9 @@ _PREFIX = "inf_mdp_"
 _LINE, _ALIGN, _VIEW = "inf_mdp_line", "inf_mdp_align", "inf_mdp_view"
 _BOTTOM, _APRON = "inf_mdp_bottom", "inf_mdp_apron"
 _LABEL = "inf_mdp_label"  # plan label next to each ditch = its profile view name
+_LABEL_BAD = (
+    "inf_mdp_label_bad"  # the same for problem ditches: red, thick (layers.json)
+)
 _CONNECTOR, _KILLER = "inf_md_connector", "inf_md_killer"
 _SOURCES = (CROSS_DITCH_LAYER, _CONNECTOR, _KILLER)
 _JOIN_TOL = 0.05  # m, a connector / apron belongs to the ditch whose end it starts at
@@ -299,6 +303,7 @@ class CrossProfileBuilder:
         self._grid = (ox, oy)
         # all views are created at the grid origin; _layout moves them by their real extents afterwards
         self._placed: list[tuple[str, Any, list[Any]]] = []
+        self._n_bad = 0
         built = 0
         for n, (trasse, sta, idx, pts) in enumerate(ditches, 1):
             name = (
@@ -336,6 +341,10 @@ class CrossProfileBuilder:
                 errors.append(f"{name}: {e}")
                 log(f"  {name}: ERROR {e}", "ERROR")
                 log(traceback.format_exc(), "ERROR")
+        log(
+            f"{self._n_bad} problem ditch(es) marked red on {_LABEL_BAD}",
+            "WARN" if self._n_bad else "INFO",
+        )
         return built
 
     def _build_one(
@@ -364,20 +373,6 @@ class CrossProfileBuilder:
         pl.Layer = _LINE
         ms.AppendEntity(pl)
         tx.AddNewlyCreatedDBObject(pl, True)
-
-        # plan label = the profile view name, at the line start (outside the ditch), along the first
-        # segment, kept readable (never upside down), a little off the line
-        (x0, y0), (x1, y1) = line[0], line[1]
-        x, y, rot = label_place(x0, y0, x1, y1, PROFILE.label_offset)
-        txt = DBText()
-        txt.SetDatabaseDefaults()
-        txt.TextString = label
-        txt.Height = PROFILE.label_height
-        txt.Rotation = rot
-        txt.Position = Point3d(x, y, 0.0)
-        txt.Layer = _LABEL
-        ms.AppendEntity(txt)
-        tx.AddNewlyCreatedDBObject(txt, True)
 
         opts = PolylineOptions()
         opts.PlineId = pl.ObjectId
@@ -453,11 +448,62 @@ class CrossProfileBuilder:
         if poly:
             drawn.append(self._draw_in_view(pv, poly, _APRON, True, ms, tx))
 
+        # problems -> the plan label goes red / bold with the reasons appended
+        issues = ditch_issues(
+            bottom[-1][2],
+            poly[0][1] if poly else None,
+            poly[3][1] if poly else None,
+            PROFILE.issue_tol,
+        )
+        self._label(
+            line,
+            label
+            + (
+                "  " + ", ".join(PROFILE.issue_text.get(c, c) for c in issues)
+                if issues
+                else ""
+            ),
+            _LABEL_BAD if issues else _LABEL,
+            ms,
+            tx,
+        )
+
         self._log(
             f"  {name}: line L={line_length(line):.2f} ({len(line)} pts), bottom {len(sz)} pts "
             f"(max off-line {max_off:.3f}), {apron_note}, elev {pv.ElevationMin:.0f}..{pv.ElevationMax:.0f}"
+            + (
+                f"; PROBLEM {issues} (bottom end z={bottom[-1][2]:.2f}"
+                + (
+                    f", apron start z={poly[0][1]:.2f}, far top z={poly[3][1]:.2f}"
+                    if poly
+                    else ""
+                )
+                + ")"
+                if issues
+                else ""
+            ),
+            "WARN" if issues else "INFO",
         )
+        if issues:
+            self._n_bad += 1
         return pv_id, [d for d in drawn if d is not None]
+
+    def _label(
+        self, line: list[tuple[float, float]], text: str, layer: str, ms: Any, tx: Any
+    ) -> None:
+        """Plan label at the line start (outside the ditch), along the first segment, kept readable
+        (never upside down), a little off the line. Colour / weight come from the layer."""
+        (x0, y0), (x1, y1) = line[0], line[1]
+        x, y, rot = label_place(x0, y0, x1, y1, PROFILE.label_offset)
+        txt = DBText()
+        txt.SetDatabaseDefaults()
+        txt.TextString = text
+        txt.Height = PROFILE.label_height
+        txt.Rotation = rot
+        txt.Position = Point3d(x, y, 0.0)
+        txt.Layer = layer
+        ms.AppendEntity(txt)
+        tx.AddNewlyCreatedDBObject(txt, True)
 
     def _layout(
         self,

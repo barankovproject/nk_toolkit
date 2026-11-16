@@ -20,6 +20,14 @@ class ProfileParams:
     label_offset = 0.5
     # the label also carries the ditch station on the main trasse (Arhyz_CrossDitch Station): "<name>  ПК3+80.00"
     pk_prefix = "ПК"
+    # problem ditches (profile_math.ditch_issues): label on inf_mdp_label_bad (red, thick) + these reasons;
+    # issue_tol m of slack for "apron above the ditch end" / "apron rises"
+    issue_tol = 0.05
+    issue_text = {
+        "no_apron": "нет гасителя",
+        "apron_above": "гаситель выше дна канавы",
+        "apron_rises": "рельеф за гасителем выше",
+    }
     name_prefix = "CD_"  # alignment / profile / profile view names; rerun erases everything with it
     # profile view grid origin: picked in the drawing at run time (user 2026-11-16; Esc = nothing changed);
     # pick_origin False -> grid_origin, None = right of the drawing extents (db.Extmax.X + grid_gap)
