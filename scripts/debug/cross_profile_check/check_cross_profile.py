@@ -14,6 +14,7 @@ from profile_math import (  # noqa: E402
     apron_polygon,
     label_place,
     line_length,
+    pk_label,
     section_line,
     station_of,
 )
@@ -67,6 +68,16 @@ check("label rot -x folded", r, 0.0)
 x, y, r = label_place(0.0, 0.0, 0.0, -10.0, 0.5)
 check("label rot down folded to +90", r, math.pi / 2.0)
 check("label offset x for +90", x, -0.5)
+
+for sta, want in (
+    (380.0, "ПК3+80.00"),
+    (1305.854, "ПК13+05.85"),
+    (99.999, "ПК1+00.00"),
+    (5.5, "ПК0+05.50"),
+):
+    got = pk_label(sta, "ПК")
+    fails += 0 if got == want else 1
+    lines.append(f"{'OK  ' if got == want else 'FAIL'} pk {sta}: got {got} want {want}")
 
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)

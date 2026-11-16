@@ -18,6 +18,8 @@ class ProfileParams:
     # off the line, drawing units
     label_height = 1.5
     label_offset = 0.5
+    # the label also carries the ditch station on the main trasse (Arhyz_CrossDitch Station): "<name>  ПК3+80.00"
+    pk_prefix = "ПК"
     name_prefix = "CD_"  # alignment / profile / profile view names; rerun erases everything with it
     # profile view grid origin: picked in the drawing at run time (user 2026-11-16; Esc = nothing changed);
     # pick_origin False -> grid_origin, None = right of the drawing extents (db.Extmax.X + grid_gap)

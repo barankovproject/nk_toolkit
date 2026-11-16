@@ -42,6 +42,7 @@ from .profile_math import (
     apron_polygon,
     label_place,
     line_length,
+    pk_label,
     section_line,
     station_of,
 )
@@ -308,8 +309,14 @@ class CrossProfileBuilder:
             try:
                 conn = _starting_at(connectors, pts[-1])
                 apron = _starting_at(aprons, conn[-1] if conn is not None else pts[-1])
+                label = name + (
+                    f"  {pk_label(sta, PROFILE.pk_prefix)}"
+                    if math.isfinite(sta)
+                    else ""
+                )
                 pv_id, ids = self._build_one(
                     name,
+                    label,
                     pts,
                     conn,
                     apron,
@@ -334,6 +341,7 @@ class CrossProfileBuilder:
     def _build_one(
         self,
         name: str,
+        label: str,
         pts: list[P3],
         conn: Optional[list[P3]],
         apron: Optional[list[P3]],
@@ -363,7 +371,7 @@ class CrossProfileBuilder:
         x, y, rot = label_place(x0, y0, x1, y1, PROFILE.label_offset)
         txt = DBText()
         txt.SetDatabaseDefaults()
-        txt.TextString = name
+        txt.TextString = label
         txt.Height = PROFILE.label_height
         txt.Rotation = rot
         txt.Position = Point3d(x, y, 0.0)

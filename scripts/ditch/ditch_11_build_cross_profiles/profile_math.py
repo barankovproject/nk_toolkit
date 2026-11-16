@@ -59,6 +59,13 @@ def station_of(line: list[P2], x: float, y: float) -> tuple[float, float]:
     return best
 
 
+def pk_label(station: float, prefix: str) -> str:
+    """Russian picket notation: 380.0 -> '<prefix>3+80.00' (100 m pickets, the plus part 2 decimals)."""
+    cm = int(round(station * 100.0))
+    pk, rest = divmod(cm, 10000)
+    return f"{prefix}{pk}+{rest / 100.0:05.2f}"
+
+
 def label_place(
     x0: float, y0: float, x1: float, y1: float, offset: float
 ) -> tuple[float, float, float]:
