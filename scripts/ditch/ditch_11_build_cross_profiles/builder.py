@@ -19,7 +19,7 @@ from Autodesk.AutoCAD.DatabaseServices import (
     PolylineVertex3d,
 )
 from Autodesk.AutoCAD.EditorInput import PromptPointOptions, PromptStatus
-from Autodesk.AutoCAD.Geometry import Point2d, Point3d
+from Autodesk.AutoCAD.Geometry import Matrix3d, Point2d, Point3d, Vector3d
 from Autodesk.Civil.ApplicationServices import CivilApplication
 from Autodesk.Civil.DatabaseServices import (
     Alignment,
@@ -176,6 +176,17 @@ class CrossProfileBuilder:
                     tx.Commit()
                 finally:
                     tx.Dispose()
+                # separate transaction: the views' extents are only real after the build commit (+ regen)
+                try:
+                    doc.Editor.Regen()
+                except _ANY_ERROR as e:
+                    log(f"regen warning: {e}", "WARN")
+                tx = db.TransactionManager.StartTransaction()
+                try:
+                    self._layout(tx, self._placed, *self._grid)
+                    tx.Commit()
+                finally:
+                    tx.Dispose()
                 try:
                     log(f"layer filter '{ensure_filter(db)}' ensured")
                 except _ANY_ERROR as e:
@@ -281,10 +292,9 @@ class CrossProfileBuilder:
 
         ext_max = db.Extmax
         ox, oy = origin or (ext_max.X + PROFILE.grid_gap, ext_max.Y)
-        cursor = [ox, oy]
-        col = 0
-        row_low = oy
-        row_high = 0.0
+        self._grid = (ox, oy)
+        # all views are created at the grid origin; _layout moves them by their real extents afterwards
+        self._placed: list[tuple[str, Any, list[Any]]] = []
         built = 0
         for n, (trasse, sta, idx, pts) in enumerate(ditches, 1):
             name = (
@@ -295,12 +305,12 @@ class CrossProfileBuilder:
             try:
                 conn = _starting_at(connectors, pts[-1])
                 apron = _starting_at(aprons, conn[-1] if conn is not None else pts[-1])
-                ext = self._build_one(
+                pv_id, ids = self._build_one(
                     name,
                     pts,
                     conn,
                     apron,
-                    (cursor[0], cursor[1]),
+                    (ox, oy),
                     civdoc,
                     db,
                     tx,
@@ -311,16 +321,7 @@ class CrossProfileBuilder:
                     elev,
                 )
                 built += 1
-                (x0, y0), (x1, y1) = ext
-                row_low = min(row_low, y0)
-                row_high = max(row_high, y1 - cursor[1])
-                col += 1
-                if col >= PROFILE.grid_cols:
-                    col = 0
-                    cursor = [ox, row_low - PROFILE.grid_gap - row_high]
-                    row_low, row_high = cursor[1], 0.0
-                else:
-                    cursor[0] = x1 + PROFILE.grid_gap
+                self._placed.append((name, pv_id, ids))
             except _ANY_ERROR as e:
                 errors.append(f"{name}: {e}")
                 log(f"  {name}: ERROR {e}", "ERROR")
@@ -342,7 +343,7 @@ class CrossProfileBuilder:
         trasse_sf: Any,
         st: dict[str, Any],
         elev: Any,
-    ) -> tuple[tuple[float, float], tuple[float, float]]:
+    ) -> tuple[Any, list[Any]]:
         bottom = pts + (conn[1:] if conn is not None else [])
         chain = bottom + ([apron[-1]] if apron is not None else [])
         line = section_line(chain, PROFILE.extend)
@@ -419,18 +420,50 @@ class CrossProfileBuilder:
         pv.ElevationMin = math.floor(z_lo - PROFILE.elev_margin)
         pv.ElevationMax = math.ceil(z_hi + PROFILE.elev_margin)
 
-        self._draw_in_view(pv, sz, _BOTTOM, False, ms, tx)
+        drawn = [self._draw_in_view(pv, sz, _BOTTOM, False, ms, tx)]
         if poly:
-            self._draw_in_view(pv, poly, _APRON, True, ms, tx)
+            drawn.append(self._draw_in_view(pv, poly, _APRON, True, ms, tx))
 
-        e = pv.GeometricExtents
         self._log(
             f"  {name}: line L={line_length(line):.2f} ({len(line)} pts), bottom {len(sz)} pts "
-            f"(max off-line {max_off:.3f}), {apron_note}, elev {pv.ElevationMin:.0f}..{pv.ElevationMax:.0f}, "
-            f"view at ({at[0]:.1f}, {at[1]:.1f}) extents ({e.MinPoint.X:.1f}, {e.MinPoint.Y:.1f})-"
-            f"({e.MaxPoint.X:.1f}, {e.MaxPoint.Y:.1f})"
+            f"(max off-line {max_off:.3f}), {apron_note}, elev {pv.ElevationMin:.0f}..{pv.ElevationMax:.0f}"
         )
-        return (e.MinPoint.X, e.MinPoint.Y), (e.MaxPoint.X, e.MaxPoint.Y)
+        return pv_id, [d for d in drawn if d is not None]
+
+    def _layout(
+        self,
+        tx: Any,
+        placed: list[tuple[str, Any, list[Any]]],
+        ox: float,
+        oy: float,
+    ) -> None:
+        """Grid the views by their REAL extents (read after the build commit: right after
+        ProfileView.Create the extents are the bare 1:1 grid, without the vertical scale and the bands,
+        so the views overlapped). Rows top-aligned at oy going down, grid_cols per row; each view's
+        bottom / apron polylines move with it."""
+        cx, row_top, row_h, col = ox, oy, 0.0, 0
+        gap = PROFILE.grid_gap
+        for name, pv_id, ids in placed:
+            pv = tx.GetObject(pv_id, OpenMode.ForWrite)
+            e = pv.GeometricExtents
+            w, h = e.MaxPoint.X - e.MinPoint.X, e.MaxPoint.Y - e.MinPoint.Y
+            disp = Vector3d(cx - e.MinPoint.X, (row_top - h) - e.MinPoint.Y, 0.0)
+            move = Matrix3d.Displacement(disp)
+            try:
+                pv.TransformBy(move)
+            except _ANY_ERROR:
+                pv.Location = pv.Location + disp  # Graph.Location {get; set;}
+            for oid in ids:
+                tx.GetObject(oid, OpenMode.ForWrite).TransformBy(move)
+            self._log(
+                f"  {name}: view {w:.1f} x {h:.1f} placed at ({cx:.1f}, {row_top - h:.1f})"
+            )
+            row_h = max(row_h, h)
+            col += 1
+            if col >= PROFILE.grid_cols:
+                cx, row_top, row_h, col = ox, row_top - row_h - gap, 0.0, 0
+            else:
+                cx += w + gap
 
     # ── helpers ──────────────────────────────────────────────────────────────
     def _draw_in_view(
@@ -441,7 +474,7 @@ class CrossProfileBuilder:
         closed: bool,
         ms: Any,
         tx: Any,
-    ) -> None:
+    ) -> Optional[Any]:
         pl = Polyline()
         k = 0
         for s, z in sz[:-1] if closed else sz:
@@ -455,11 +488,12 @@ class CrossProfileBuilder:
                 f"    {layer}: fewer than 2 points inside the view -- not drawn", "WARN"
             )
             pl.Dispose()
-            return
+            return None
         pl.Closed = closed
         pl.Layer = layer
         ms.AppendEntity(pl)
         tx.AddNewlyCreatedDBObject(pl, True)
+        return pl.ObjectId
 
     def _find_xy(
         self, pv: Any, station: float, elevation: float
