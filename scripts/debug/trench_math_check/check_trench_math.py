@@ -191,6 +191,36 @@ check(
     0.0,
 )
 
+# exit_line (user scheme 2026-11-16): slope 1:1.5 (s=0 z=10 -> toe s=6 z=6), ground 1:6 through the toe,
+# bottom from 9.6 (0.4 under the бровка); 0.3 PERPENDICULAR under the slope at B, B 1 m along the bottom
+# before the exit X on the ground
+from ditch_core.killer import exit_line  # noqa: E402
+
+
+def surf(s):
+    return 10.0 - s / 1.5 if s <= 6.0 + 1e-9 else None
+
+
+def gnd(s):
+    return 6.0 - (s - 6.0) / 6.0
+
+
+ex = exit_line(9.6, surf, gnd, 6.0, 1.0, 0.3)
+assert ex is not None
+g_e, s_x = ex
+z_x = 9.6 - g_e * s_x
+s_b = s_x - 1.0 / math.hypot(1.0, g_e)
+check("exit on the ground", z_x, gnd(s_x), 0.002)
+check(
+    "0.3 perpendicular at B",
+    (surf(s_b) - (9.6 - g_e * s_b)) / math.hypot(1.0, 1 / 1.5),
+    0.3,
+    0.003,
+)
+lines.append(
+    f"  exit {6.0 - s_x:.3f} m (plan) before the toe, B at s={s_b:.3f}, bottom grade {g_e:.3f}"
+)
+
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)

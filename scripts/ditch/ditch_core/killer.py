@@ -137,6 +137,49 @@ def bottom_exit(
     return None
 
 
+def exit_line(
+    z_bot: float,
+    z_surf: Any,
+    z_ground: Any,
+    s_foot: float,
+    along: float,
+    depth_perp: float,
+    iters: int = 8,
+) -> Optional[tuple[float, float]]:
+    """Straight connector bottom from (0, z_bot) (user scheme 2026-11-16, profile along the ditch): at the
+    chamfer start B -- `along` m along the slope before the exit X -- it is `depth_perp` under the slope
+    surface z_surf, measured perpendicular to the slope; X = where it meets the natural ground z_ground.
+    B and X depend on each other -> fixed-point iteration from B = `along` before the подошва.
+    Returns (g = bottom fall per plan m, s_x) or None (surface / ground missing, no exit)."""
+    s_b = s_foot - along
+    s_x: Optional[float] = None
+    g = 0.0
+    for _ in range(iters):
+        if s_b <= 0.05:
+            return None
+        z0 = z_surf(s_b)
+        za, zc = z_surf(max(0.0, s_b - 0.25)), z_surf(min(s_foot, s_b + 0.25))
+        if z0 is None or za is None or zc is None:
+            return None
+        k = (za - zc) / (
+            min(s_foot, s_b + 0.25) - max(0.0, s_b - 0.25)
+        )  # slope fall per plan m
+        z_b = z0 - depth_perp * math.hypot(1.0, k)  # perpendicular offset -> vertical
+        g = (z_bot - z_b) / s_b
+
+        def z_line(s: float) -> float:
+            return z_bot - g * s
+
+        s_x = bottom_exit(z_line, z_ground, s_foot + 2.0)
+        if s_x is None or s_x <= 0.1:
+            return None
+        s_b_new = s_x - along / math.hypot(1.0, g)
+        if abs(s_b_new - s_b) < 1e-3:
+            break
+        s_b = s_b_new
+    return (g, s_x) if s_x is not None else None
+
+
 def build_killer_fall(
     surface: Any,
     bot: tuple[float, float, float],
@@ -154,11 +197,11 @@ def build_killer_fall(
     at the подошва level. A подошва within 0.1 m of the бровка -> no connector (near = bot). None when
     the surface ends right at the бровка (no откос).
 
-    With `ground` (the natural ground TIN, user 2026-11-16): the connector bottom is a straight line
-    from `bot` through cfg.connector_depth_toe under the подошва (depth along the axis, vertical), i.e.
-    about parallel to the откос; it ends where it comes down to the natural ground under the fill
-    (bottom_exit, a little above the подошва) -- near = that exit point on the ground, the apron runs on
-    from it. No crossing found -> the old ending on the подошва.
+    With `ground` (the natural ground TIN, user scheme 2026-11-16): the connector bottom is one straight
+    line from `bot`, cfg.connector_depth_toe PERPENDICULAR to the откос under its surface at the chamfer
+    start (cfg.chamfer_len along the slope before the exit), ending where it comes down to the natural
+    ground (exit_line) -- near = that exit point, the apron runs on from it (its front face continues the
+    bottom). No exit found -> the ending on the подошва below.
     """
     fx, fy = fall
     foot = _surface_foot(
@@ -180,18 +223,29 @@ def build_killer_fall(
             return None
 
     if s_foot > 0.1 and ground is not None:
-        g = (
-            bot[2] - (z_foot - cfg.connector_depth_toe)
-        ) / s_foot  # bottom fall per plan m
 
-        def z_line(s: float) -> float:
-            return bot[2] - g * s
+        def z_surf(s: float) -> Optional[float]:
+            try:
+                return float(
+                    surface.FindElevationAtXY(bot[0] + fx * s, bot[1] + fy * s)
+                )
+            except Exception:
+                return None
 
-        s_x = bottom_exit(z_line, z_ground, s_foot + 2.0)
-        if s_x is not None and s_x > 0.1:
+        ex = exit_line(
+            bot[2],
+            z_surf,
+            z_ground,
+            s_foot,
+            cfg.chamfer_len,
+            cfg.connector_depth_toe,
+        )
+        if ex is not None:
+            g, s_x = ex
+            z_x = bot[2] - g * s_x
             z_far = z_ground(s_x + cfg.apron_len)
-            far = pt(s_x + cfg.apron_len, z_far if z_far is not None else z_line(s_x))
-            return Killer(bot, pt(s_x, z_line(s_x)), far, has_connector=True)
+            far = pt(s_x + cfg.apron_len, z_far if z_far is not None else z_x)
+            return Killer(bot, pt(s_x, z_x), far, has_connector=True)
 
     far = pt(s_foot + cfg.apron_len, z_foot)
     if s_foot <= 0.1:

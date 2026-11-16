@@ -91,19 +91,19 @@ class CrossDitchParams:
     # build_killer_fall apron: starts at the подошва, apron_len m long past it (scheme 2026-11-16: ~1.19;
     # ditch_09 builds the solid from the start point + direction, its length comes from the section)
     apron_len: float = 1.2
-    # Connector bottom down to the natural ground (user 2026-11-16): straight from the main ditch end
-    # through connector_depth_toe under the подошва (depth = vertical, on the axis), ends where it meets
-    # ground_surface_name under the fill; ditch_09 cuts the top over the last chamfer_len m (along the
-    # slope) down to that exit. Empty name / not found -> the connector ends on the подошва as before.
-    # OFF (user 2026-11-16, "вернем до этих изменений"): on thin fill the exit lands metres above the
-    # подошва; back to the connector from the main ditch end to the подошва on the surface, until the
-    # cross sections are checked. True = the exit + chamfer variant.
-    connector_to_ground: bool = False
+    # Connector bottom down to the natural ground (user scheme 2026-11-16, profile along the ditch): one
+    # straight line from the main ditch end, connector_depth_toe (0.3) PERPENDICULAR to the slope under its
+    # surface at the chamfer start, ending where it meets ground_surface_name under the fill
+    # (killer.exit_line); the apron starts there; ditch_09 cuts the top over the last chamfer_len m (along
+    # the slope) from the slope surface down to that exit. On thin fill the exit lands well above the
+    # подошва (geometry). False / ground not found -> the connector ends on the подошва on the surface.
+    connector_to_ground: bool = True
     # Connector bottom per the scheme (user 2026-11-16, section 1-1, the slope surface as the reference):
     # from the main ditch end (ditch_depth under the surface) down to a bend chamfer_len m along the slope
     # before the подошва, connector_depth_toe (0.3) under the surface (vertical on the axis); from there it
     # rises to the подошва on the surface, where the apron starts. False = straight to the подошва.
-    connector_bend_before_toe: bool = True
+    # OFF (user 2026-11-16: "не излом" -- the bottom stays straight, the TOP is cut instead, see above)
+    connector_bend_before_toe: bool = False
     ground_surface_name: str = "Земля (новая)"
     connector_depth_toe: float = 0.3
     chamfer_len: float = 1.0
