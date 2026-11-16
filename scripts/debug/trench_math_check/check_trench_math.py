@@ -250,6 +250,11 @@ check(
     0.0,
 )
 
+# apron on rising ground (CD_1С_030): the top is cut level at the start -> back face up to z=0 only
+s_bl7, s_br7, s_q7, z_q7 = apron_section(1.7, 0.41, 0.385, 0.5, lambda s: s / 6.0)
+check("rising ground: far top level", z_q7, 0.0, 0.002)
+check("rising ground: back face to z=0", s_q7, s_br7 + 0.41 * 0.5, 0.002)
+
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)

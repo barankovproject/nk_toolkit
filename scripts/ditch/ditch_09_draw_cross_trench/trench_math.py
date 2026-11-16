@@ -97,10 +97,12 @@ def apron_section(
     """Apron (щебень гаситель) longitudinal section, s = plan distance from the подошва along the
     fall, z relative to the подошва (user scheme 2026-11-16): the front face continues the fill slope
     1:fill_m down to the flat bottom `depth` under the подошва, the bottom runs `bottom_len`, the back
-    face rises at 1:back_m until it meets the ground `ground(s)` (relative z; None = off surface).
+    face rises at 1:back_m until it meets the ground `ground(s)` (relative z; None = off surface), but
+    never above the apron start level: where the ground rises past the start the top is cut level at
+    z = 0 (user 2026-11-16, CD_1С_030).
 
-    Returns (s_bl, s_br, s_q, z_q): bottom start / end and the far top point. Off-surface ground ->
-    the last known ground height is held flat."""
+    Returns (s_bl, s_br, s_q, z_q): bottom start / end and the far top point (z_q <= 0). Off-surface
+    ground -> the last known ground height is held flat."""
     s_bl = depth * fill_m
     s_br = s_bl + bottom_len
     last = 0.0
@@ -109,7 +111,7 @@ def apron_section(
         nonlocal last
         g = ground(s)
         if g is not None:
-            last = g
+            last = min(g, 0.0)  # rising ground -> the level cut at the start height
         return (-depth + (s - s_br) / back_m) - last
 
     lo, s = s_br, s_br
