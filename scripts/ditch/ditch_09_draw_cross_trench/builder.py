@@ -14,8 +14,15 @@ from Autodesk.AutoCAD.DatabaseServices import (
     Poly3dType,
     Polyline3d,
     PolylineVertex3d,
+    Solid3d,
 )
-from Autodesk.AutoCAD.Geometry import Point3d, Point3dCollection
+from Autodesk.AutoCAD.Geometry import (
+    Matrix3d,
+    Plane,
+    Point3d,
+    Point3dCollection,
+    Vector3d,
+)
 
 from ditch_core.config import (
     CONFIG,
@@ -29,6 +36,8 @@ from .config import TRENCH
 from .layers import ensure_filter, ensure_layer, ensure_layers
 from .trench_math import (
     AxisPath,
+    apron_planes,
+    apron_section,
     bottom_start,
     connector_section,
     hachures,
@@ -344,8 +353,9 @@ class CrossTrenchDrawer:
 
         apron_note = "no apron"
         if apron is not None:
-            self._draw_apron(apron, elev, self._layer(_APRON, trasse, db, tx), ms, tx)
-            apron_note = "apron"
+            apron_note = self._draw_apron(
+                apron, elev, self._layer(_APRON, trasse, db, tx), ms, tx
+            )
 
         log(
             f"  ditch {i} ({trasse}): L={path.length:.2f} {start_note}; depth at the бровка насыпи "
@@ -357,32 +367,79 @@ class CrossTrenchDrawer:
 
     def _draw_apron(
         self, apron: list[P3], elev: Any, layer: str, ms: Any, tx: Any
-    ) -> None:
-        """End apron (щебень) as a closed trapezoid in plan: apron_w_near at the подошва, apron_w_far at
-        the far end. Top outline on the ground, the same outline apron_depth under the подошва level as
-        its flat bottom, plus the four corner edges between them."""
-        (xa, ya, za), (xb, yb, zb) = apron[0], apron[-1]
+    ) -> str:
+        """End apron (щебень гаситель) as a Solid3d from the подошва (apron[0]) along the fall
+        (apron[0] -> apron[-1] in plan): a box sliced by the 6 half-spaces of trench_math.apron_planes."""
+        (xa, ya, za), (xb, yb, _) = apron[0], apron[-1]
         length = math.hypot(xb - xa, yb - ya)
         if length <= 1e-6:
-            return
-        nx, ny = -(yb - ya) / length, (xb - xa) / length
-        corners = []
-        for (x, y, z), hw, sides in (
-            ((xa, ya, za), TRENCH.apron_w_near / 2.0, (1.0, -1.0)),
-            ((xb, yb, zb), TRENCH.apron_w_far / 2.0, (-1.0, 1.0)),
-        ):
-            for side in sides:
-                px, py = x + side * nx * hw, y + side * ny * hw
-                pz = elev(px, py)
-                corners.append((px, py, pz if pz is not None else z))
-        pl = self._pl(corners, layer, ms, tx)
-        pl.Closed = True
-        z_bot = za - TRENCH.apron_depth
-        bottom = [(px, py, z_bot) for px, py, _ in corners]
-        pl = self._pl(bottom, layer, ms, tx)
-        pl.Closed = True
-        for top, bot in zip(corners, bottom):
-            self._pl([top, bot], layer, ms, tx)
+            return "apron line degenerate -- skipped"
+        ux, uy = (xb - xa) / length, (yb - ya) / length
+        z_toe = elev(xa, ya)
+        if z_toe is None:
+            z_toe = za
+        # fill slope behind the подошва (rising along -u)
+        prof = [
+            (d, elev(xa - ux * d, ya - uy * d))
+            for d in sample_params(CONFIG.cut_probe, CONFIG.cut_step)
+        ]
+        fit = fit_cut_slope(prof, CONFIG.scarp_min_slope, CONFIG.cut_fit_len)
+        fill_m = 1.0 / fit[2] if fit is not None else TRENCH.apron_fill_m
+
+        def ground(s: float) -> Optional[float]:
+            z = elev(xa + ux * s, ya + uy * s)
+            return None if z is None else z - z_toe
+
+        depth = TRENCH.apron_solid_depth
+        _, s_br, s_q, z_q = apron_section(
+            fill_m, depth, TRENCH.apron_bottom_len, TRENCH.apron_back_m, ground
+        )
+        planes, corners = apron_planes(
+            (xa, ya, z_toe),
+            (ux, uy),
+            fill_m,
+            depth,
+            s_br,
+            TRENCH.apron_back_m,
+            s_q,
+            z_q,
+            TRENCH.apron_w_near,
+            TRENCH.apron_w_far,
+            TRENCH.apron_side_m,
+        )
+        xs = [c[0] for c in corners]
+        ys = [c[1] for c in corners]
+        z_lo, z_hi = z_toe - depth - 1.0, z_toe + 1.0
+        sol = Solid3d()
+        sol.CreateBox(
+            max(xs) - min(xs) + 2.0, max(ys) - min(ys) + 2.0, z_hi - z_lo
+        )  # centred on the origin
+        sol.TransformBy(
+            Matrix3d.Displacement(
+                Vector3d(
+                    0.5 * (max(xs) + min(xs)),
+                    0.5 * (max(ys) + min(ys)),
+                    0.5 * (z_hi + z_lo),
+                )
+            )
+        )
+        # Slice(plane, True) keeps the POSITIVE-normal half and returns the other one
+        try:
+            for p, n in planes:
+                rest = sol.Slice(Plane(Point3d(*p), Vector3d(*n)), True)
+                if rest is not None:
+                    rest.Dispose()
+        except _ANY_ERROR:
+            sol.Dispose()
+            raise
+        sol.Layer = layer
+        ms.AppendEntity(sol)
+        tx.AddNewlyCreatedDBObject(sol, True)
+        return (
+            f"apron solid fill 1:{fill_m:.2f}"
+            + ("" if fit is not None else " (fallback)")
+            + f" L={s_q:.2f} far depth {z_q + depth:.2f}"
+        )
 
     def _layer(self, base: str, trasse: str, db: Any, tx: Any) -> str:
         name = layer_for_trasse(base, trasse)

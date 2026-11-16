@@ -91,6 +91,128 @@ def connector_section(
     return d0 + (apron_depth - d0) * g, 0.5 * (b0 + (apron_w - b0) * g)
 
 
+def apron_section(
+    fill_m: float,
+    depth: float,
+    bottom_len: float,
+    back_m: float,
+    ground: Callable[[float], Optional[float]],
+    reach: float = 3.0,
+    scan: float = 0.02,
+    tol: float = 0.001,
+) -> tuple[float, float, float, float]:
+    """Apron (щебень гаситель) longitudinal section, s = plan distance from the подошва along the
+    fall, z relative to the подошва (user scheme 2026-11-16): the front face continues the fill slope
+    1:fill_m down to the flat bottom `depth` under the подошва, the bottom runs `bottom_len`, the back
+    face rises at 1:back_m until it meets the ground `ground(s)` (relative z; None = off surface).
+
+    Returns (s_bl, s_br, s_q, z_q): bottom start / end and the far top point. Off-surface ground ->
+    the last known ground height is held flat."""
+    s_bl = depth * fill_m
+    s_br = s_bl + bottom_len
+    last = 0.0
+
+    def gap(s: float) -> float:
+        nonlocal last
+        g = ground(s)
+        if g is not None:
+            last = g
+        return (-depth + (s - s_br) / back_m) - last
+
+    lo, s = s_br, s_br
+    while s < s_br + reach:
+        s = min(s + scan, s_br + reach)
+        if gap(s) >= 0.0:
+            hi = s
+            while hi - lo > tol:
+                mid = 0.5 * (lo + hi)
+                if gap(mid) >= 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+            s_q = 0.5 * (lo + hi)
+            return s_bl, s_br, s_q, -depth + (s_q - s_br) / back_m
+        lo = s
+    return s_bl, s_br, s, -depth + (s - s_br) / back_m
+
+
+def apron_planes(
+    origin: tuple[float, float, float],
+    u: tuple[float, float],
+    fill_m: float,
+    depth: float,
+    s_br: float,
+    back_m: float,
+    s_q: float,
+    z_q: float,
+    w_near: float,
+    w_far: float,
+    side_m: float,
+) -> tuple[
+    list[tuple[tuple[float, float, float], tuple[float, float, float]]],
+    list[tuple[float, float, float]],
+]:
+    """World half-spaces (point, inward normal) whose intersection is the apron, and its 4 top
+    corners. origin = the подошва point, u = unit plan fall direction. Top = plane through the
+    подошва line and the far top line (level across the fall); plan outline of the top = trapezoid
+    w_near at the подошва -> w_far at s_q; sides slope inward 1:side_m."""
+    ox, oy, oz = origin
+    ux, uy = u
+    nx, ny = -uy, ux
+
+    def w(s: float, n: float, z: float) -> tuple[float, float, float]:
+        return ox + ux * s + nx * n, oy + uy * s + ny * n, oz + z
+
+    def vec(s: float, n: float, z: float) -> tuple[float, float, float]:
+        return ux * s + nx * n, uy * s + ny * n, z
+
+    a = z_q / s_q  # top plane rise per m along the fall
+    corners = [
+        w(0.0, w_near / 2.0, 0.0),
+        w(0.0, -w_near / 2.0, 0.0),
+        w(s_q, -w_far / 2.0, z_q),
+        w(s_q, w_far / 2.0, z_q),
+    ]
+    s_mid = s_br - 0.5 * (s_br - depth * fill_m)  # middle of the flat bottom
+    inside = w(s_mid, 0.0, 0.5 * (-depth + a * s_mid))  # between the bottom and the top
+    planes = [
+        (w(0.0, 0.0, -depth), (0.0, 0.0, 1.0)),  # bottom
+        (w(0.0, 0.0, 0.0), vec(1.0 / fill_m, 0.0, 1.0)),  # front = fill slope extended
+        (w(s_br, 0.0, -depth), vec(-1.0 / back_m, 0.0, 1.0)),  # back face
+        (w(0.0, 0.0, 0.0), vec(a, 0.0, -1.0)),  # top
+    ]
+    dw = (w_far - w_near) / 2.0 / s_q
+    for side in (1.0, -1.0):
+        e = vec(1.0, side * dw, a)  # top edge direction
+        o = vec(-dw * side, side, 0.0)  # outward plan normal (unnormalised)
+        lo_ = math.hypot(o[0], o[1])
+        d = (
+            -side_m * o[0] / lo_,
+            -side_m * o[1] / lo_,
+            -1.0,
+        )  # down-inward along the face
+        p0 = w(0.0, side * w_near / 2.0, 0.0)
+        planes.append((p0, _cross(e, d)))
+    out = []
+    for p, n in planes:
+        k = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2)
+        n = (n[0] / k, n[1] / k, n[2] / k)
+        if sum((inside[i] - p[i]) * n[i] for i in range(3)) < 0.0:
+            n = (-n[0], -n[1], -n[2])
+        out.append((p, n))
+    return out, corners
+
+
+def _cross(
+    a: tuple[float, float, float], b: tuple[float, float, float]
+) -> tuple[float, float, float]:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
 def hachures(
     pairs: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
     step: float,

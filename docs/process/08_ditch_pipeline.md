@@ -29,7 +29,7 @@ convention as `automation/scripts/tube/`).
 | 6 | Output volumes (refresh + ведомости + Excel) | `update_ditch_volumes.ps1` | — | both |
 | 7a | Place point-number blocks at characteristic points | `ditch_07_draw_point_blocks` | `inf_md_point` | — |
 | 7b | Number the blocks' `#` attribute (1..N drawing-wide) | `ditch_08_number_points` | `inf_md_point` | — |
-| 9 | Arhyz trench drawing (type 1, выемка surface only; ГСИ under it not drawn): bottom edges + бровки 1:1 + end face on the cut-slope extension around each cross-ditch line, continued down the connector (depth 0.4->0.3, bottom 0.4->0.6), apron as a 1.2->2.0 trapezoid; 3D lines, rerun redraws all | `ditch_09_draw_cross_trench` | `inf_mdt_*_<trasse>` (never `inf_md_ditch_*`: the refresh would read them as ditches) | — |
+| 9 | Arhyz trench drawing (type 1, выемка surface only; ГСИ under it not drawn): bottom edges + бровки 1:1 + end face on the cut-slope extension around each cross-ditch line, continued down the connector (depth 0.4->0.3, bottom 0.4->0.6), apron as a Solid3d (top 1.2->2.07 trapezoid, front = fill slope extended to a flat bottom 0.41 under the подошва, bottom 0.385, back + sides 1:0.5); 3D lines, rerun redraws all | `ditch_09_draw_cross_trench` | `inf_mdt_*_<trasse>` (never `inf_md_ditch_*`: the refresh would read them as ditches) | — |
 
 **Cross-ditch start at the cut slope** (2026-11-11, `ditch_core/cut_start.py`, `CONFIG.start_on_cut_extension`):
 after solving, `ditch_04` slides the ditch start along the ditch line to where the trasse cut slope
@@ -41,7 +41,7 @@ over `cut_max_shift` or with no cut slope behind leave the start at the бров
 **Connector + apron straight down the fill slope** (2026-11-11, `killer.build_killer_fall`,
 `CONFIG.connector_along_fall_line`): the main ditch ends at its бровка насыпи end (`ditch.bot`, not
 extended); there the axis bends and the connector runs along the trasse normal toward the fill side
-(station of the бровка point) to the подошва (surface edge), the apron starts at the подошва and runs `apron_len` (1.0) past it along
+(station of the бровка point) to the подошва (surface edge), the apron starts at the подошва and runs `apron_len` (1.2) past it along
 the same direction. A подошва within 0.1 m of the бровка -> no connector. False = the old
 connector on the extended skewed line (`build_killer`), still used by the legacy `ditch_core` builder.
 

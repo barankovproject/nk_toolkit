@@ -11,8 +11,12 @@ sys.path.insert(
     0, os.path.join(_HERE, "..", "..", "ditch", "ditch_09_draw_cross_trench")
 )
 
+import math  # noqa: E402
+
 from trench_math import (  # noqa: E402
     AxisPath,
+    apron_planes,
+    apron_section,
     bottom_start,
     connector_section,
     daylight_offset,
@@ -98,6 +102,38 @@ check("conn at 2 depth", d, 0.35)
 d, hb = connector_section(0.4, 0.8, 0.4, 0.3, 0.4, 0.6, 1.2, 1.0, 0.3)
 check("short conn mid depth", d, 0.35)
 check("short conn mid half bottom", hb, 0.4)
+
+# apron scheme 2026-11-16: fill 1:1.7, ground falling 1:6 past the подошва, depth 0.41, bottom 0.385,
+# back face 1:0.5 -> s_q from -0.41 + 2(s - s_br) = -s/6, length ~1.19, far depth ~0.21 (drawing: 1190 / 220)
+s_bl, s_br, s_q, z_q = apron_section(1.7, 0.41, 0.385, 0.5, lambda s: -s / 6.0)
+check("apron bottom start", s_bl, 0.41 * 1.7)
+check("apron bottom end", s_br, 0.41 * 1.7 + 0.385)
+check("apron length", s_q, (0.41 + 2 * (0.41 * 1.7 + 0.385)) / (2 + 1 / 6.0), 0.002)
+check("apron far depth", z_q + 0.41, 0.41 - s_q / 6.0, 0.002)
+lines.append(f"  apron L={s_q:.3f} far depth={z_q + 0.41:.3f}")
+planes, corners = apron_planes(
+    (10.0, 20.0, 100.0), (0.6, 0.8), 1.7, 0.41, s_br, 0.5, s_q, z_q, 1.2, 2.07, 0.5
+)
+
+
+def worst(p: tuple[float, float, float]) -> float:
+    return min(sum((p[i] - q[i]) * n[i] for i in range(3)) for q, n in planes)
+
+
+check("apron planes count", len(planes), 6, 0)
+check("top corners inside", min(worst(c) for c in corners), 0.0, 1e-6)
+check("near width", math.dist(corners[0], corners[1]), 1.2)
+# a point just in front of the подошва under the ground is outside (front face)
+check(
+    "front point outside",
+    1.0 if worst((10.0 - 0.06, 20.0 - 0.08, 99.95)) < 0 else 0.0,
+    1.0,
+    0,
+)
+# bottom corner under the near-left top corner at depth 0.41: s = 0.697, inset 0.5 * depth along the side
+ux, uy, nx, ny = 0.6, 0.8, -0.8, 0.6
+pb = (10.0 + ux * s_bl + nx * 0.4, 20.0 + uy * s_bl + ny * 0.4, 100.0 - 0.41)
+check("bottom-left corner inside", 1.0 if worst(pb) >= -1e-6 else 0.0, 1.0, 0)
 
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
