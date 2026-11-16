@@ -39,7 +39,7 @@ from .trench_math import (
     apron_planes,
     apron_section,
     bottom_start,
-    connector_section,
+    connector_half_bottom,
     hachures,
     daylight_offset,
     fit_cut_slope,
@@ -284,48 +284,34 @@ class CrossTrenchDrawer:
         dep1 = elev(x1, y1)
         d_join = (dep1 - z1) if dep1 is not None else CONFIG.ditch_depth
 
-        # connector down the fill slope: bottom = slope surface - depth; depth d_join -> depth_end and
-        # bottom -> bottom_w_end, then over the last apron_transition m before the подошва the bottom widens
-        # to apron_w_near at apron_depth, meeting the apron (щебень) bottom at its near edge
+        # connector down the fill slope: bottom = the ditch_04 connector line itself (user 2026-11-16: the
+        # ditch, not its excavation -- from the main ditch bottom at the бровка насыпи to the ground at the
+        # подошва); bottom width bottom_w -> bottom_w_end, then over the last apron_transition m -> apron_w_near
         conn_note = "no connector"
         if conn is not None:
             cpath = AxisPath(conn)
-            n_off = 0
             for s in sample_params(cpath.length, TRENCH.sample_step)[1:]:
                 x, y, z_line, ux, uy = cpath.at(s)
-                d, hb = connector_section(
+                hb = connector_half_bottom(
                     s,
                     cpath.length,
-                    d_join,
-                    TRENCH.depth_end,
                     TRENCH.bottom_w,
                     TRENCH.bottom_w_end,
                     TRENCH.apron_w_near if apron is not None else TRENCH.bottom_w_end,
                     TRENCH.apron_transition if apron is not None else 0.0,
-                    TRENCH.apron_depth,
                 )
-                zg = elev(x, y)
-                if zg is None:
-                    n_off += 1
-                    zg = z_line  # the connector line ends on the подошва surface level
-                section(x, y, zg - d, ux, uy, hb)
+                section(x, y, z_line, ux, uy, hb)
             if apron is not None:
-                # last section = the apron's near edge: бровка on its ground corner, bottom edge on its
-                # bottom corner (apron_depth under the подошва)
-                z_ap = apron[0][2]
+                # last section = the apron's near top edge: the line ends on the ground at the подошва, so
+                # бровка = bottom corner (depth 0), the apron solid's near top corners
                 for tops, bots in ((left, b_left), (right, b_right)):
-                    cx_, cy_, _ = bots[-1]
-                    cz = elev(cx_, cy_)
-                    tops[-1] = (cx_, cy_, cz if cz is not None else z_ap)
-                    bots[-1] = (cx_, cy_, z_ap - TRENCH.apron_depth)
+                    tops[-1] = bots[-1]
+            z_c1 = conn[-1][2]
+            g1 = elev(conn[-1][0], conn[-1][1])
             conn_note = (
-                f"connector L={cpath.length:.2f} depth {d_join:.2f}->{TRENCH.depth_end}"
-                + (
-                    f" -> {TRENCH.apron_depth} under the apron"
-                    if apron is not None
-                    else ""
-                )
-                + (f" ({n_off} off-surface samples on the line)" if n_off else "")
+                f"connector L={cpath.length:.2f} = ditch_04 line, depth {d_join:.2f} -> "
+                + (f"{g1 - z_c1:.2f}" if g1 is not None else "?")
+                + " at the end"
             )
 
         top_layer = self._layer(_TOP, trasse, db, tx)

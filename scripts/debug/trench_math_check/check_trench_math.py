@@ -18,7 +18,7 @@ from trench_math import (  # noqa: E402
     apron_planes,
     apron_section,
     bottom_start,
-    connector_section,
+    connector_half_bottom,
     daylight_offset,
     fit_cut_slope,
     hachures,
@@ -90,18 +90,18 @@ check("tick 0 full end y", ticks[0][1][1], 0.2)
 check("tick 1 short end y", ticks[1][1][1], 0.4)
 check("tick 1 x", ticks[1][0][0], 0.5)
 
-# connector 5 m: 0..4 m depth 0.4->0.3 / bottom 0.4->0.6, last 1 m depth -> 0.3 (apron) / bottom -> 1.2
-d, hb = connector_section(4.0, 5.0, 0.4, 0.3, 0.4, 0.6, 1.2, 1.0, 0.3)
-check("conn at 4 depth", d, 0.3)
-check("conn at 4 half bottom", hb, 0.3)
-d, hb = connector_section(5.0, 5.0, 0.4, 0.3, 0.4, 0.6, 1.2, 1.0, 0.3)
-check("conn end depth", d, 0.3)
-check("conn end half bottom", hb, 0.6)
-d, hb = connector_section(2.0, 5.0, 0.4, 0.3, 0.4, 0.6, 1.2, 1.0, 0.3)
-check("conn at 2 depth", d, 0.35)
-d, hb = connector_section(0.4, 0.8, 0.4, 0.3, 0.4, 0.6, 1.2, 1.0, 0.3)
-check("short conn mid depth", d, 0.35)
-check("short conn mid half bottom", hb, 0.4)
+# connector 5 m: bottom 0.4 -> 0.6 over 0..4 m, last 1 m -> 1.2 (apron near width)
+check("conn at 0 half bottom", connector_half_bottom(0.0, 5.0, 0.4, 0.6, 1.2, 1.0), 0.2)
+check(
+    "conn at 2 half bottom", connector_half_bottom(2.0, 5.0, 0.4, 0.6, 1.2, 1.0), 0.25
+)
+check("conn at 4 half bottom", connector_half_bottom(4.0, 5.0, 0.4, 0.6, 1.2, 1.0), 0.3)
+check("conn end half bottom", connector_half_bottom(5.0, 5.0, 0.4, 0.6, 1.2, 1.0), 0.6)
+check(
+    "short conn mid half bottom",
+    connector_half_bottom(0.4, 0.8, 0.4, 0.6, 1.2, 1.0),
+    0.4,
+)
 
 # apron scheme 2026-11-16: fill 1:1.7, ground falling 1:6 past the подошва, depth 0.41, bottom 0.385,
 # back face 1:0.5 -> s_q from -0.41 + 2(s - s_br) = -s/6, length ~1.19, far depth ~0.21 (drawing: 1190 / 220)

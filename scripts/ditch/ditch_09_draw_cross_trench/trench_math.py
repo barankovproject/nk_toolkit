@@ -64,31 +64,24 @@ def daylight_offset(
     return w_max, "w_max"
 
 
-def connector_section(
+def connector_half_bottom(
     s: float,
     length: float,
-    d_join: float,
-    depth_end: float,
     bw: float,
     bw_end: float,
     apron_w: float,
     transition: float,
-    apron_depth: float,
-) -> tuple[float, float]:
-    """(depth, bottom half-width) at distance s along the connector of `length`.
-
-    Over [0, length - transition]: depth d_join -> depth_end, bottom bw -> bw_end linearly. Over the
-    last `transition` m (scheme: 1000 before the подошва): depth -> apron_depth and bottom -> apron_w,
-    so at the подошва the ditch bottom meets the apron (щебень) bottom at its near edge.
-    """
+) -> float:
+    """Bottom half-width at distance s along the connector of `length` (its height is the ditch_04
+    line itself). Over [0, length - transition]: bw -> bw_end linearly; over the last `transition` m
+    (scheme: 1000 before the подошва): -> apron_w, the apron's near width."""
     tr = max(0.0, min(transition, length))
     main = length - tr
     if s <= main + 1e-9 and main > 1e-9:
-        f = s / main
-        return d_join + (depth_end - d_join) * f, 0.5 * (bw + (bw_end - bw) * f)
+        return 0.5 * (bw + (bw_end - bw) * s / main)
     g = (s - main) / tr if tr > 1e-9 else 1.0
-    d0, b0 = (depth_end, bw_end) if main > 1e-9 else (d_join, bw)
-    return d0 + (apron_depth - d0) * g, 0.5 * (b0 + (apron_w - b0) * g)
+    b0 = bw_end if main > 1e-9 else bw
+    return 0.5 * (b0 + (apron_w - b0) * g)
 
 
 def apron_section(
