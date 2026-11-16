@@ -42,6 +42,14 @@ from ditch_core.selection import find_alignment_and_surface, find_surface
 from .apron import apron_geometry
 from .config import TRENCH
 from .layers import ensure_filter, ensure_layer, ensure_layers
+from .quantities import (
+    csv_text,
+    ditch_items,
+    integrate,
+    lining_extra_gsi,
+    section_props,
+    totals_table,
+)
 from .trench_math import (
     AxisPath,
     apron_planes,
@@ -86,11 +94,12 @@ def _starting_at(lines: list[list[P3]], p: P3) -> Optional[list[P3]]:
 
 
 def _trim_logs(keep: int = 10) -> None:
-    for f in sorted(glob.glob(os.path.join(_LOG_DIR, f"{_LOG_PREFIX}_*.log")))[:-keep]:
-        try:
-            os.remove(f)
-        except OSError:
-            pass
+    for pattern in (f"{_LOG_PREFIX}_*.log", "cross_volumes_*.csv"):
+        for f in sorted(glob.glob(os.path.join(_LOG_DIR, pattern)))[:-keep]:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
 
 
 class CrossTrenchDrawer:
@@ -175,6 +184,7 @@ class CrossTrenchDrawer:
                         f"{len(connectors)} connector(s), {len(aprons)} apron(s) found"
                     )
 
+                    self._qrows: list[tuple[str, dict[str, float]]] = []
                     for i, (trasse, pts) in enumerate(ditches, 1):
                         try:
                             conn = _starting_at(connectors, pts[-1])
@@ -198,6 +208,7 @@ class CrossTrenchDrawer:
                     log(f"layer filter '{ensure_filter(db)}' ensured")
                 except _ANY_ERROR as e:
                     log(f"layer filter warning: {e}", "WARN")
+                self._write_volumes()
             finally:
                 lock.Dispose()
         except _ANY_ERROR as ex:
@@ -267,6 +278,8 @@ class CrossTrenchDrawer:
         widths: list[float] = []
         # left normal per section (index = left / right index)
         normals: list[tuple[float, float]] = []
+        # quantity samples: (s plan along the axis, z bottom, area, perimeter, section index)
+        qs: list[tuple[float, float, float, float, int]] = []
         bad: dict[str, int] = {}
 
         def section(
@@ -277,9 +290,11 @@ class CrossTrenchDrawer:
             uy: float,
             hb: float,
             cap: Optional[float] = None,
+            s_q: Optional[float] = None,
         ) -> None:
             """One cross-section: bottom (z, half width hb) -> both бровки + both bottom edges. `cap` = the
-            cut-down top level over the last chamfer_len m of the connector (the ground is lowered to it)."""
+            cut-down top level over the last chamfer_len m of the connector (the ground is lowered to it).
+            s_q = plan distance along the whole axis -> the section goes into the quantities (qs)."""
             nx, ny = -uy, ux
             normals.append((nx, ny))
 
@@ -304,6 +319,9 @@ class CrossTrenchDrawer:
                 out.append((px, py, top(px, py) if st == "ok" else z + (w - hb) / m))
                 b_out.append((x + side * nx * hb, y + side * ny * hb, z))
                 widths.append(w)
+            if s_q is not None:
+                a_, p_ = section_props((x, y, z), (nx, ny), hb, left[-1], right[-1])
+                qs.append((s_q, z, a_, p_, len(normals) - 1))
 
         # main ditch (in the trasse): bottom = the ditch_04 line; samples before t0 (between the toe and the
         # bottom start) use the extended line -- only their бровки are kept, the bottom starts at t0
@@ -311,7 +329,8 @@ class CrossTrenchDrawer:
             t_top + s for s in sample_params(path.length - t_top, TRENCH.sample_step)
         ]
         for t in stations:
-            section(*axis(t), half_b)
+            # before the bottom start (the end face on the cut-slope extension) no full section -> not counted
+            section(*axis(t), half_b, None, t if t >= t0 - 1e-9 else None)
         xs, ys, zs, uxs, uys = axis(t0)
         n_pre = sum(1 for t in stations if t < t0 - 1e-9)
         if n_pre:
@@ -368,7 +387,7 @@ class CrossTrenchDrawer:
                 if CONFIG.connector_to_ground and elev(x, y) is None:
                     cap = z_line + v_ext if cap is None else min(cap, z_line + v_ext)
                     n_ext += 1
-                section(x, y, z_line, ux, uy, hb, cap)
+                section(x, y, z_line, ux, uy, hb, cap, path.length + s)
             if apron is not None:
                 # last section = the apron's near top edge: the line ends on the ground, so бровка = bottom
                 # corner (depth 0), the apron solid's near top corners
@@ -415,8 +434,10 @@ class CrossTrenchDrawer:
                 n_ticks += 1
 
         apron_note = "no apron"
+        apron_g: Optional[dict[str, Any]] = None
+        apron_vol = 0.0
         if apron is not None:
-            apron_note = self._draw_apron(
+            apron_note, apron_g, apron_vol = self._draw_apron(
                 apron, conn, self._layer(_APRON, trasse, db, tx), ms, tx, elev
             )
 
@@ -452,13 +473,62 @@ class CrossTrenchDrawer:
                 f"{TRENCH.type_split_len}): lining from t={stations[i0]:.2f} (back {path.length - stations[i0]:.2f})"
             )
 
+        # quantities (user 2026-11-16): the trench by its sections, the lining from i0 on, the apron solid
+        ditch_vol, ditch_area, _ = integrate([q[:4] for q in qs])
+        lining_area = 0.0
+        trench_len = 0.0
+        if ltype:
+            _, lining_area, l_len3 = integrate([q[:4] for q in qs if q[4] >= i0])
+            side = TRENCH.gsi_side if ltype == TYPE_GSI else 0.0
+            trench_len = (
+                math.hypot(left[i0][0] - right[i0][0], left[i0][1] - right[i0][1])
+                + 2.0 * side
+            )
+            if ltype == TYPE_GSI:
+                lining_area += lining_extra_gsi(
+                    l_len3,
+                    side,
+                    (apron_g["s_bl"], apron_g["depth"]) if apron_g else None,
+                    TRENCH.apron_gsi_tail,
+                    TRENCH.apron_w_near,
+                )
+        items = ditch_items(
+            ditch_vol, ditch_area, ltype, lining_area, apron_vol, trench_len, TRENCH
+        )
+        self._qrows.append((trasse, items))
+        quant_note = (
+            f"quantities: trench {ditch_vol:.2f} m3 / {ditch_area:.2f} m2, apron {apron_vol:.2f} m3, "
+            f"lining type {ltype} {lining_area:.2f} m2"
+        )
+
         log(
             f"  ditch {i} ({trasse}): L={path.length:.2f} {start_note}; depth at the бровка насыпи "
-            f"{d_join:.2f}; {conn_note}; {apron_note}; {lining_note}; {n_ticks} hachures; half-top min={min(widths):.2f} "
+            f"{d_join:.2f}; {conn_note}; {apron_note}; {lining_note}; {quant_note}; {n_ticks} hachures; half-top min={min(widths):.2f} "
             f"max={max(widths):.2f} samples={len(left)}"
             + (f" not-ok={bad}" if bad else "")
         )
         return True
+
+    def _write_volumes(self) -> None:
+        """The quantity ведомость: totals per trasse -> logs/cross_volumes_<ts>.csv (Excel, ';', decimal
+        comma) + the same table in the log."""
+        rows = getattr(self, "_qrows", [])
+        if not rows:
+            self._log("no ditches -> no volumes", "WARN")
+            return
+        table = totals_table(rows, TRENCH.quant_items)
+        name = os.path.basename(self._log_path)
+        path = os.path.join(
+            _LOG_DIR, name.replace(_LOG_PREFIX, "cross_volumes").replace(".log", ".csv")
+        )
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as f:
+                f.write(csv_text(table))
+            self._log(f"volumes ({len(rows)} ditch(es)) -> {path}")
+        except OSError as e:
+            self._log(f"volumes CSV not written: {e}", "ERROR")
+        for r in table:
+            self._log("  " + " | ".join(str(v) for v in r)[:200])
 
     def _draw_apron(
         self,
@@ -468,10 +538,11 @@ class CrossTrenchDrawer:
         ms: Any,
         tx: Any,
         elev_trasse: Any,
-    ) -> str:
+    ) -> tuple[str, Optional[dict[str, Any]], float]:
         """End apron (щебень гаситель) as a Solid3d from apron[0] (where the connector bottom meets the
         ground) along the fall (apron[0] -> apron[-1] in plan): a box sliced by the 6 half-spaces of
-        trench_math.apron_planes. Ground past it = the natural ground surface (trasse surface if absent)."""
+        trench_math.apron_planes. Ground past it = the natural ground surface (trasse surface if absent).
+        Returns (log note, the apron geometry dict, the solid volume m3)."""
         ground = getattr(self, "_ground", None)
         if not CONFIG.connector_to_ground:
             # old variant: apron from the подошва on the trasse surface, front face = fill slope fitted
@@ -489,7 +560,7 @@ class CrossTrenchDrawer:
 
             g = apron_geometry(apron, elev_ground, conn)
         if g is None:
-            return "apron line degenerate -- skipped"
+            return "apron line degenerate -- skipped", None, 0.0
         z_toe = g["origin"][2]
         fill_m, depth = g["fill_m"], g["depth"]
         s_br, s_q, z_q = g["s_br"], g["s_q"], g["z_q"]
@@ -534,10 +605,18 @@ class CrossTrenchDrawer:
         sol.Layer = layer
         ms.AppendEntity(sol)
         tx.AddNewlyCreatedDBObject(sol, True)
+        try:
+            vol = float(sol.MassProperties.Volume)
+        except _ANY_ERROR:
+            vol = 0.0
         return (
-            f"apron solid fill 1:{fill_m:.2f}"
-            + ("" if g["fitted"] else " (fallback)")
-            + f" L={s_q:.2f} far depth {z_q + depth:.2f}"
+            (
+                f"apron solid fill 1:{fill_m:.2f}"
+                + ("" if g["fitted"] else " (fallback)")
+                + f" L={s_q:.2f} far depth {z_q + depth:.2f} V={vol:.3f}"
+            ),
+            g,
+            vol,
         )
 
     def _hatch(
