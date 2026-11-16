@@ -1,0 +1,441 @@
+from __future__ import annotations
+
+import datetime
+import glob
+import math
+import os
+import traceback
+from typing import Any, Optional
+
+import System
+from Autodesk.AutoCAD.ApplicationServices import Application
+from Autodesk.AutoCAD.DatabaseServices import (
+    ObjectId,
+    OpenMode,
+    Polyline,
+    Polyline3d,
+    PolylineVertex3d,
+)
+from Autodesk.AutoCAD.Geometry import Point2d, Point3d
+from Autodesk.Civil.ApplicationServices import CivilApplication
+from Autodesk.Civil.DatabaseServices import (
+    Alignment,
+    ElevationRangeType,
+    PolylineOptions,
+    Profile,
+    ProfileView,
+    TinSurface,
+)
+
+from civil.utils import find_best_match
+from ditch_core.config import CONFIG, CROSS_DITCH_LAYER, trasse_for_layer
+from ditch_09_draw_cross_trench.apron import apron_geometry
+from ditch_10_report_connectors.builder import _index_station, _psd_id
+
+from .config import PROFILE
+from .layers import ensure_filter, ensure_layers
+from .profile_math import (
+    apron_polygon,
+    line_length,
+    section_line,
+    station_of,
+)
+
+_ANY_ERROR = (Exception, System.Exception)
+_LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+_LOG_PREFIX = "build_cross_profiles"
+_PREFIX = "inf_mdp_"
+_LINE, _ALIGN, _VIEW = "inf_mdp_line", "inf_mdp_align", "inf_mdp_view"
+_BOTTOM, _APRON = "inf_mdp_bottom", "inf_mdp_apron"
+_CONNECTOR, _KILLER = "inf_md_connector", "inf_md_killer"
+_SOURCES = (CROSS_DITCH_LAYER, _CONNECTOR, _KILLER)
+_JOIN_TOL = 0.05  # m, a connector / apron belongs to the ditch whose end it starts at
+
+P3 = tuple[float, float, float]
+
+
+def _trim_logs(keep: int = 10) -> None:
+    for f in sorted(glob.glob(os.path.join(_LOG_DIR, f"{_LOG_PREFIX}_*.log")))[:-keep]:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+
+
+def _starting_at(lines: list[list[P3]], p: P3) -> Optional[list[P3]]:
+    for pts in lines:
+        if math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) <= _JOIN_TOL:
+            return pts
+    return None
+
+
+class CrossProfileBuilder:
+    """Per cross ditch: plan line (extended), alignment from it, ground + trasse surface profiles, a
+    profile view in a grid, the ditch bottom and the apron section drawn in the view. Rerun erases every
+    CD_* alignment / profile view and inf_mdp_* entity and rebuilds all."""
+
+    def __init__(self) -> None:
+        os.makedirs(_LOG_DIR, exist_ok=True)
+        _trim_logs()
+        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        self._log_path = os.path.join(_LOG_DIR, f"{_LOG_PREFIX}_{ts}.log")
+
+    def _log(self, msg: str, level: str = "INFO") -> None:
+        ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(self._log_path, "a", encoding="utf-8") as f:
+            f.write(f"[{ts}] [{level}] {msg}\n")
+
+    # ── entry ────────────────────────────────────────────────────────────────
+    def run(self) -> Any:
+        log = self._log
+        log("=== SCRIPT STARTED ===")
+        log(
+            f"params: ground='{PROFILE.ground_surface}' trasse='{CONFIG.surface_name}' "
+            f"extend={PROFILE.extend} style_hint='{PROFILE.style_hint}' prefix='{PROFILE.name_prefix}' "
+            f"grid_cols={PROFILE.grid_cols} gap={PROFILE.grid_gap}"
+        )
+        errors: list[str] = []
+        built = 0
+        try:
+            doc = Application.DocumentManager.MdiActiveDocument
+            db = doc.Database
+            civdoc = CivilApplication.ActiveDocument
+            lock = doc.LockDocument()
+            try:
+                tx = db.TransactionManager.StartTransaction()
+                try:
+                    ensure_layers(db, tx)
+                    self._purge(civdoc, db, tx)
+                    tx.Commit()
+                finally:
+                    tx.Dispose()
+                tx = db.TransactionManager.StartTransaction()
+                try:
+                    built = self._build_all(civdoc, db, tx, errors)
+                    tx.Commit()
+                finally:
+                    tx.Dispose()
+                try:
+                    log(f"layer filter '{ensure_filter(db)}' ensured")
+                except _ANY_ERROR as e:
+                    log(f"layer filter warning: {e}", "WARN")
+            finally:
+                lock.Dispose()
+        except _ANY_ERROR as ex:
+            errors.insert(0, f"ERROR: {ex}")
+            log(f"ERROR: {ex}", "CRITICAL")
+            log(traceback.format_exc(), "CRITICAL")
+        log(f"=== DONE: profiles={built}, errors={len(errors)} ===")
+        return built if not errors else errors
+
+    # ── rerun cleanup ────────────────────────────────────────────────────────
+    def _purge(self, civdoc: Any, db: Any, tx: Any) -> None:
+        pre = PROFILE.name_prefix
+        ms = tx.GetObject(db.CurrentSpaceId, OpenMode.ForRead)
+        n_view = n_ent = n_al = 0
+        for oid in list(ms):
+            ent = tx.GetObject(oid, OpenMode.ForRead)
+            if isinstance(ent, ProfileView):
+                if str(ent.Name).startswith(pre) or ent.Layer == _VIEW:
+                    ent.UpgradeOpen()
+                    ent.Erase()
+                    n_view += 1
+            elif ent.Layer.startswith(_PREFIX) and not isinstance(ent, Alignment):
+                ent.UpgradeOpen()
+                ent.Erase()
+                n_ent += 1
+        for aid in list(civdoc.GetAlignmentIds()) + list(
+            civdoc.GetSitelessAlignmentIds()
+        ):
+            try:
+                al = tx.GetObject(aid, OpenMode.ForRead)
+            except _ANY_ERROR:
+                continue
+            if al.IsErased or not str(al.Name).startswith(pre):
+                continue
+            for pid in al.GetProfileIds():
+                tx.GetObject(pid, OpenMode.ForWrite).Erase()
+            al.UpgradeOpen()
+            al.Erase()
+            n_al += 1
+        self._log(
+            f"purged {n_view} profile view(s), {n_al} alignment(s) (with profiles), {n_ent} line(s)"
+        )
+
+    # ── build ────────────────────────────────────────────────────────────────
+    def _build_all(self, civdoc: Any, db: Any, tx: Any, errors: list[str]) -> int:
+        log = self._log
+        ground = self._surface(civdoc, tx, PROFILE.ground_surface)
+        trasse_sf = self._surface(civdoc, tx, CONFIG.surface_name)
+        log(f"surfaces: ground '{ground.Name}', trasse '{trasse_sf.Name}'")
+        st = self._styles(civdoc, tx)
+
+        ms = tx.GetObject(db.CurrentSpaceId, OpenMode.ForWrite)
+        psd_id = _psd_id(db)
+        found: dict[str, list[tuple[str, list[P3], Any]]] = {b: [] for b in _SOURCES}
+        for oid in ms:
+            ent = tx.GetObject(oid, OpenMode.ForRead)
+            if not isinstance(ent, Polyline3d):
+                continue
+            for base in _SOURCES:
+                trasse = trasse_for_layer(ent.Layer, base)
+                if trasse is None:
+                    continue
+                pts = [
+                    (v.Position.X, v.Position.Y, v.Position.Z)
+                    for v in (tx.GetObject(vid, OpenMode.ForRead) for vid in ent)
+                    if isinstance(v, PolylineVertex3d)
+                ]
+                if len(pts) >= 2:
+                    found[base].append((trasse, pts, ent))
+                break
+        connectors = [p for _, p, _ in found[_CONNECTOR]]
+        aprons = [p for _, p, _ in found[_KILLER]]
+        ditches = []
+        for trasse, pts, ent in found[CROSS_DITCH_LAYER]:
+            idx, sta = _index_station(ent, psd_id, tx)
+            ditches.append((trasse, sta if sta is not None else math.inf, idx, pts))
+        ditches.sort(key=lambda d: (d[0], d[1]))
+        log(
+            f"{len(ditches)} ditch line(s), {len(connectors)} connector(s), {len(aprons)} apron(s)"
+        )
+
+        def elev(x: float, y: float) -> Optional[float]:
+            try:
+                return float(trasse_sf.FindElevationAtXY(x, y))
+            except _ANY_ERROR:
+                return None
+
+        ext_max = db.Extmax
+        ox, oy = PROFILE.grid_origin or (ext_max.X + PROFILE.grid_gap, ext_max.Y)
+        cursor = [ox, oy]
+        col = 0
+        row_low = oy
+        row_high = 0.0
+        built = 0
+        for n, (trasse, sta, idx, pts) in enumerate(ditches, 1):
+            name = (
+                f"{PROFILE.name_prefix}{trasse}_{idx:03d}"
+                if idx
+                else f"{PROFILE.name_prefix}{trasse}_n{n:03d}"
+            )
+            try:
+                conn = _starting_at(connectors, pts[-1])
+                apron = _starting_at(aprons, conn[-1] if conn is not None else pts[-1])
+                ext = self._build_one(
+                    name,
+                    pts,
+                    conn,
+                    apron,
+                    (cursor[0], cursor[1]),
+                    civdoc,
+                    db,
+                    tx,
+                    ms,
+                    ground,
+                    trasse_sf,
+                    st,
+                    elev,
+                )
+                built += 1
+                (x0, y0), (x1, y1) = ext
+                row_low = min(row_low, y0)
+                row_high = max(row_high, y1 - cursor[1])
+                col += 1
+                if col >= PROFILE.grid_cols:
+                    col = 0
+                    cursor = [ox, row_low - PROFILE.grid_gap - row_high]
+                    row_low, row_high = cursor[1], 0.0
+                else:
+                    cursor[0] = x1 + PROFILE.grid_gap
+            except _ANY_ERROR as e:
+                errors.append(f"{name}: {e}")
+                log(f"  {name}: ERROR {e}", "ERROR")
+                log(traceback.format_exc(), "ERROR")
+        return built
+
+    def _build_one(
+        self,
+        name: str,
+        pts: list[P3],
+        conn: Optional[list[P3]],
+        apron: Optional[list[P3]],
+        at: tuple[float, float],
+        civdoc: Any,
+        db: Any,
+        tx: Any,
+        ms: Any,
+        ground: Any,
+        trasse_sf: Any,
+        st: dict[str, Any],
+        elev: Any,
+    ) -> tuple[tuple[float, float], tuple[float, float]]:
+        bottom = pts + (conn[1:] if conn is not None else [])
+        chain = bottom + ([apron[-1]] if apron is not None else [])
+        line = section_line(chain, PROFILE.extend)
+        pl = Polyline()
+        for i, (x, y) in enumerate(line):
+            pl.AddVertexAt(i, Point2d(x, y), 0.0, 0.0, 0.0)
+        pl.Layer = _LINE
+        ms.AppendEntity(pl)
+        tx.AddNewlyCreatedDBObject(pl, True)
+
+        opts = PolylineOptions()
+        opts.PlineId = pl.ObjectId
+        opts.AddCurvesBetweenTangents = False
+        opts.EraseExistingEntities = False
+        al_id = Alignment.Create(
+            civdoc,
+            opts,
+            name,
+            ObjectId.Null,
+            self._layer_id(db, tx, _ALIGN),
+            st["alignment"],
+            st["alignment_labels"],
+        )
+        prof_layer = self._layer_id(db, tx, _ALIGN)
+        z_lo, z_hi = math.inf, -math.inf
+        for sf, tag in ((ground, "ground"), (trasse_sf, "trasse")):
+            pid = Profile.CreateFromSurface(
+                f"{name}_{tag}",
+                al_id,
+                sf.ObjectId,
+                prof_layer,
+                st["profile"],
+                st["profile_labels"],
+            )
+            pr = tx.GetObject(pid, OpenMode.ForRead)
+            z_lo, z_hi = min(z_lo, pr.ElevationMin), max(z_hi, pr.ElevationMax)
+
+        pv_id = ProfileView.Create(
+            al_id, Point3d(at[0], at[1], 0.0), name, st["band_set"], st["profile_view"]
+        )
+        pv = tx.GetObject(pv_id, OpenMode.ForWrite)
+        pv.Layer = _VIEW
+
+        # ditch bottom (ditch_04 main + connector) as (station, z)
+        sz = []
+        max_off = 0.0
+        for x, y, z in bottom:
+            s, off = station_of(line, x, y)
+            max_off = max(max_off, off)
+            sz.append((s, z))
+        apron_note = "no apron"
+        poly = []
+        if apron is not None:
+            g = apron_geometry(apron, elev)
+            if g is not None:
+                ox_, oy_, z_toe = g["origin"]
+                s0, _ = station_of(line, ox_, oy_)
+                poly = apron_polygon(
+                    s0, z_toe, g["s_bl"], g["s_br"], g["depth"], g["s_q"], g["z_q"]
+                )
+                apron_note = f"apron at sta {s0:.2f} L={g['s_q']:.2f}"
+        zs = [z for _, z in sz] + [z for _, z in poly]
+        z_lo, z_hi = min([z_lo] + zs), max([z_hi] + zs)
+        pv.ElevationRangeMode = ElevationRangeType.UserSpecified
+        pv.ElevationMin = math.floor(z_lo - PROFILE.elev_margin)
+        pv.ElevationMax = math.ceil(z_hi + PROFILE.elev_margin)
+
+        self._draw_in_view(pv, sz, _BOTTOM, False, ms, tx)
+        if poly:
+            self._draw_in_view(pv, poly, _APRON, True, ms, tx)
+
+        e = pv.GeometricExtents
+        self._log(
+            f"  {name}: line L={line_length(line):.2f} ({len(line)} pts), bottom {len(sz)} pts "
+            f"(max off-line {max_off:.3f}), {apron_note}, elev {pv.ElevationMin:.0f}..{pv.ElevationMax:.0f}"
+        )
+        return (e.MinPoint.X, e.MinPoint.Y), (e.MaxPoint.X, e.MaxPoint.Y)
+
+    # ── helpers ──────────────────────────────────────────────────────────────
+    def _draw_in_view(
+        self,
+        pv: Any,
+        sz: list[tuple[float, float]],
+        layer: str,
+        closed: bool,
+        ms: Any,
+        tx: Any,
+    ) -> None:
+        pl = Polyline()
+        k = 0
+        for s, z in sz[:-1] if closed else sz:
+            xy = self._find_xy(pv, s, z)
+            if xy is None:
+                continue
+            pl.AddVertexAt(k, Point2d(*xy), 0.0, 0.0, 0.0)
+            k += 1
+        if k < 2:
+            self._log(
+                f"    {layer}: fewer than 2 points inside the view -- not drawn", "WARN"
+            )
+            pl.Dispose()
+            return
+        pl.Closed = closed
+        pl.Layer = layer
+        ms.AppendEntity(pl)
+        tx.AddNewlyCreatedDBObject(pl, True)
+
+    def _find_xy(
+        self, pv: Any, station: float, elevation: float
+    ) -> Optional[tuple[float, float]]:
+        """`FindXYAtStationAndElevation` ByRef doubles: seed values, results at the tuple end (see
+        tube_toolkit draw_canal_profile_cut)."""
+        try:
+            res = pv.FindXYAtStationAndElevation(
+                float(station), float(elevation), 0.0, 0.0
+            )
+            if isinstance(res, tuple) and len(res) >= 2:
+                return float(res[-2]), float(res[-1])
+        except _ANY_ERROR:
+            pass
+        return None
+
+    def _surface(self, civdoc: Any, tx: Any, query: str) -> Any:
+        sfs = []
+        for oid in civdoc.GetSurfaceIds():
+            ent = tx.GetObject(oid, OpenMode.ForRead)
+            if isinstance(ent, TinSurface):
+                sfs.append(ent)
+        names = [s.Name for s in sfs]
+        m = find_best_match(query, names)
+        if m is None:
+            raise Exception(f"No TIN surface matching '{query}'. Available: {names}")
+        return sfs[m[0]]
+
+    def _styles(self, civdoc: Any, tx: Any) -> dict[str, Any]:
+        s = civdoc.Styles
+        lab = s.LabelSetStyles
+        out: dict[str, Any] = {}
+        for key, coll, hints in (
+            ("alignment", s.AlignmentStyles, (PROFILE.style_hint,)),
+            ("profile", s.ProfileStyles, (PROFILE.style_hint,)),
+            ("profile_view", s.ProfileViewStyles, (PROFILE.style_hint,)),
+            ("band_set", s.ProfileViewBandSetStyles, (PROFILE.style_hint,)),
+            ("alignment_labels", lab.AlignmentLabelSetStyles, PROFILE.label_hints),
+            (
+                "profile_labels",
+                lab.ProfileLabelSetStyles,
+                (PROFILE.style_hint,) + PROFILE.label_hints,
+            ),
+        ):
+            ids = list(coll)
+            names = [str(tx.GetObject(i, OpenMode.ForRead).Name) for i in ids]
+            pick = None
+            for h in hints:
+                hit = [k for k, nm in enumerate(names) if h.lower() in nm.lower()]
+                if hit:
+                    pick = min(hit, key=lambda k: len(names[k]))
+                    break
+            if pick is None:
+                pick = 0
+                self._log(
+                    f"style {key}: no match for {list(hints)} -- first one used", "WARN"
+                )
+            out[key] = ids[pick]
+            self._log(f"style {key}: '{names[pick]}' (available: {names})")
+        return out
+
+    def _layer_id(self, db: Any, tx: Any, name: str) -> Any:
+        return tx.GetObject(db.LayerTableId, OpenMode.ForRead)[name]

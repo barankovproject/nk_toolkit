@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from typing import Optional
+
+
+class ProfileParams:
+    """Cross-ditch profiles (user 2026-11-16): per ditch_04 cross ditch an alignment along the ditch (main
+    + connector + apron, extended), surface profiles of the ground and of the trasse, a profile view with
+    the ditch bottom and the apron section drawn in it. The trasse surface is ditch_core CONFIG.surface_name."""
+
+    ground_surface = "Земля (новая)"  # existing ground (fuzzy match)
+    extend = 5.0  # m past both ends of the ditch
+    # style / band set / label set names are matched by this fragment first, then the fallbacks below
+    style_hint = "ГОСТ Р 21.1701-97"
+    # label sets: prefer an empty one so the plan is not cluttered with station labels
+    label_hints = ("без", "no label", "_no", "none")
+    name_prefix = "CD_"  # alignment / profile / profile view names; rerun erases everything with it
+    # profile view grid: None = to the right of the drawing extents (db.Extmax.X + grid_gap)
+    grid_origin: Optional[tuple[float, float]] = None
+    grid_cols = 4
+    grid_gap = 20.0  # drawing units between views
+    # m above / below the lowest / highest drawn point (user-specified elevation range)
+    elev_margin = 1.0
+
+
+PROFILE = ProfileParams()

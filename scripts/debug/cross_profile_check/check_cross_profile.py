@@ -1,0 +1,64 @@
+"""Offline check of ditch_11_build_cross_profiles/profile_math.py. Log: logs/check_cross_profile.log"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(
+    0, os.path.join(_HERE, "..", "..", "ditch", "ditch_11_build_cross_profiles")
+)
+
+from profile_math import (  # noqa: E402
+    apron_polygon,
+    line_length,
+    section_line,
+    station_of,
+)
+
+lines: list[str] = []
+fails = 0
+
+
+def check(name: str, got: float, want: float, tol: float = 0.005) -> None:
+    global fails
+    ok = abs(got - want) <= tol
+    fails += 0 if ok else 1
+    lines.append(f"{'OK  ' if ok else 'FAIL'} {name}: got {got:.4f} want {want:.4f}")
+
+
+# main ditch 10 m along +x (2 collinear pts + a duplicate), connector bends 90 deg down -y for 6 m,
+# apron 1.2 m further down -y
+chain = [
+    (0.0, 0.0, 100.0),
+    (5.0, 0.0, 99.9),
+    (10.0, 0.0, 99.8),
+    (10.0, 0.0, 99.8),
+    (10.0, -6.0, 96.0),
+    (10.0, -7.2, 96.0),
+]
+line = section_line(chain, 5.0)
+lines.append(f"line: {line}")
+check("vertex count (collinear dropped)", len(line), 3, 0)
+check("start extended x", line[0][0], -5.0)
+check("end extended y", line[-1][1], -12.2)
+check("length", line_length(line), 5 + 10 + 7.2 + 5)
+s, off = station_of(line, 10.0, -6.0)
+check("station of the подошва", s, 5 + 10 + 6)
+check("off-line of an on-line point", off, 0.0)
+s, off = station_of(line, 3.0, 0.5)
+check("station of an off-line point", s, 8.0)
+check("its offset", off, 0.5)
+poly = apron_polygon(21.0, 96.0, 0.6, 0.985, 0.41, 1.19, -0.2)
+check("apron closed", poly[0][0] - poly[-1][0], 0.0)
+check("apron bottom z", poly[1][1], 95.59)
+check("apron far station", poly[3][0], 22.19)
+
+lines.append(f"=== DONE: fails={fails} ===")
+os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)
+with open(
+    os.path.join(_HERE, "logs", "check_cross_profile.log"), "w", encoding="utf-8"
+) as f:
+    f.write("\n".join(lines) + "\n")
+print("\n".join(lines))

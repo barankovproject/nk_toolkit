@@ -31,6 +31,7 @@ convention as `automation/scripts/tube/`).
 | 7b | Number the blocks' `#` attribute (1..N drawing-wide) | `ditch_08_number_points` | `inf_md_point` | — |
 | 9 | Arhyz trench drawing (type 1, выемка surface only; ГСИ under it not drawn): bottom edges + бровки 1:1 + end face on the cut-slope extension around each cross-ditch line, continued down the connector (bottom = the ditch_04 connector line, ground at the подошва; bottom width 0.4->0.6->1.2), apron as a Solid3d (top 1.2->2.07 trapezoid, front = fill slope extended to a flat bottom 0.41 under the подошва, bottom 0.385, back + sides 1:0.5); 3D lines, rerun redraws all | `ditch_09_draw_cross_trench` | `inf_mdt_*_<trasse>` (never `inf_md_ditch_*`: the refresh would read them as ditches) | — |
 | 10 | Connector (соединитель) lengths: plan + 3D per connector with its ditch index / station, per-trasse totals -> CSV; read-only | `ditch_10_report_connectors` | — (reads `inf_md_connector_*`, `inf_md_ditch_*`) | `Arhyz_CrossDitch` (read Index / Station) |
+| 11 | Cross-ditch profiles: per ditch an alignment along it (extended 5 m), ground + trasse surface profiles, a profile view in a grid with the ditch bottom and the apron section; rerun rebuilds all `CD_*` | `ditch_11_build_cross_profiles` | `inf_mdp_*` + alignments / views `CD_*` | `Arhyz_CrossDitch` (read Index / Station) |
 
 **Cross-ditch start at the cut slope** (2026-11-11, `ditch_core/cut_start.py`, `CONFIG.start_on_cut_extension`):
 after solving, `ditch_04` slides the ditch start along the ditch line to where the trasse cut slope

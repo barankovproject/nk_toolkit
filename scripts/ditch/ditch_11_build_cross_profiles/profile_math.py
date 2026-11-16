@@ -1,0 +1,83 @@
+"""Pure geometry of the cross-ditch profile line (no Civil 3D imports -> testable offline).
+
+The line follows the ditch in plan: main ditch_04 line + connector + apron end, extended `extend` m past
+both ends along the end segments; collinear vertices dropped (the alignment gets one tangent per bend).
+Stations = plan distance along it from 0 (the alignment is built from this polyline, tangents only).
+"""
+
+from __future__ import annotations
+
+import math
+
+P2 = tuple[float, float]
+P3 = tuple[float, float, float]
+
+
+def section_line(
+    chain: list[P3], extend: float, min_turn_deg: float = 0.05
+) -> list[P2]:
+    """Plan polyline through `chain` (ditch -> connector -> apron points), extended at both ends."""
+    pts: list[P2] = []
+    for p in chain:
+        if not pts or math.hypot(p[0] - pts[-1][0], p[1] - pts[-1][1]) > 1e-3:
+            pts.append((p[0], p[1]))
+    if len(pts) < 2:
+        return pts
+    out = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        a, b, c = out[-1], pts[i], pts[i + 1]
+        h1 = math.atan2(b[1] - a[1], b[0] - a[0])
+        h2 = math.atan2(c[1] - b[1], c[0] - b[0])
+        turn = abs((h2 - h1 + math.pi) % (2.0 * math.pi) - math.pi)
+        if math.degrees(turn) >= min_turn_deg:
+            out.append(b)
+    out.append(pts[-1])
+    (x0, y0), (x1, y1) = out[0], out[1]
+    d = math.hypot(x1 - x0, y1 - y0)
+    out[0] = (x0 - (x1 - x0) / d * extend, y0 - (y1 - y0) / d * extend)
+    (xa, ya), (xb, yb) = out[-2], out[-1]
+    d = math.hypot(xb - xa, yb - ya)
+    out[-1] = (xb + (xb - xa) / d * extend, yb + (yb - ya) / d * extend)
+    return out
+
+
+def station_of(line: list[P2], x: float, y: float) -> tuple[float, float]:
+    """(station, distance off the line) of the plan point's nearest foot on the polyline."""
+    best = (0.0, math.inf)
+    run = 0.0
+    for (ax, ay), (bx, by) in zip(line, line[1:]):
+        dx, dy = bx - ax, by - ay
+        seg = math.hypot(dx, dy)
+        if seg <= 1e-12:
+            continue
+        t = max(0.0, min(seg, ((x - ax) * dx + (y - ay) * dy) / seg))
+        fx, fy = ax + dx / seg * t, ay + dy / seg * t
+        off = math.hypot(x - fx, y - fy)
+        if off < best[1]:
+            best = (run + t, off)
+        run += seg
+    return best
+
+
+def line_length(line: list[P2]) -> float:
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line, line[1:]))
+
+
+def apron_polygon(
+    sta0: float,
+    z_toe: float,
+    s_bl: float,
+    s_br: float,
+    depth: float,
+    s_q: float,
+    z_q: float,
+) -> list[tuple[float, float]]:
+    """Closed (station, elevation) outline of the apron section (trench_math.apron_section frame shifted
+    to the подошва station sta0 and elevation z_toe): подошва -> bottom start -> bottom end -> far top."""
+    return [
+        (sta0, z_toe),
+        (sta0 + s_bl, z_toe - depth),
+        (sta0 + s_br, z_toe - depth),
+        (sta0 + s_q, z_toe + z_q),
+        (sta0, z_toe),
+    ]
