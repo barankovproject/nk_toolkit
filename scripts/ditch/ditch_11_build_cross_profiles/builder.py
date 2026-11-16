@@ -441,33 +441,27 @@ class CrossProfileBuilder:
         ox: float,
         oy: float,
     ) -> None:
-        """Grid the views by their REAL extents (read after the build commit: right after
-        ProfileView.Create the extents are the bare 1:1 grid, without the vertical scale and the bands,
-        so the views overlapped). Rows top-aligned at oy going down, grid_cols per row; each view's
-        bottom / apron polylines move with it."""
-        cx, row_top, row_h, col = ox, oy, 0.0, 0
-        gap = PROFILE.grid_gap
-        for name, pv_id, ids in placed:
+        """Grid the views with a FIXED pitch between their insertion points (graph origin, Location):
+        grid_dx across, grid_dy down, grid_cols per row (user 2026-11-16: ~250 apart). Not by extents --
+        ProfileView.GeometricExtents stays the bare 1:1 grid even after commit + regen (no vertical
+        scale, no bands), so extent-based packing overlapped. Each view's bottom / apron polylines move
+        with it."""
+        for k, (name, pv_id, ids) in enumerate(placed):
+            row, col = divmod(k, PROFILE.grid_cols)
             pv = tx.GetObject(pv_id, OpenMode.ForWrite)
-            e = pv.GeometricExtents
-            w, h = e.MaxPoint.X - e.MinPoint.X, e.MaxPoint.Y - e.MinPoint.Y
-            disp = Vector3d(cx - e.MinPoint.X, (row_top - h) - e.MinPoint.Y, 0.0)
+            loc = pv.Location
+            tx_, ty_ = ox + col * PROFILE.grid_dx, oy - row * PROFILE.grid_dy
+            disp = Vector3d(tx_ - loc.X, ty_ - loc.Y, 0.0)
             move = Matrix3d.Displacement(disp)
             try:
                 pv.TransformBy(move)
             except _ANY_ERROR:
-                pv.Location = pv.Location + disp  # Graph.Location {get; set;}
+                pv.Location = Point3d(tx_, ty_, loc.Z)  # Graph.Location {get; set;}
             for oid in ids:
                 tx.GetObject(oid, OpenMode.ForWrite).TransformBy(move)
             self._log(
-                f"  {name}: view {w:.1f} x {h:.1f} placed at ({cx:.1f}, {row_top - h:.1f})"
+                f"  {name}: view origin at ({tx_:.1f}, {ty_:.1f}) row {row} col {col}"
             )
-            row_h = max(row_h, h)
-            col += 1
-            if col >= PROFILE.grid_cols:
-                cx, row_top, row_h, col = ox, row_top - row_h - gap, 0.0, 0
-            else:
-                cx += w + gap
 
     # ── helpers ──────────────────────────────────────────────────────────────
     def _draw_in_view(

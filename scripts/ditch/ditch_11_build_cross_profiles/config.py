@@ -20,7 +20,11 @@ class ProfileParams:
     pick_origin = True
     grid_origin: Optional[tuple[float, float]] = None
     grid_cols = 4
-    grid_gap = 20.0  # drawing units between views
+    # fixed pitch between the views' insertion points (graph origin), drawing units (user: ~250 apart);
+    # rows go down from the picked point
+    grid_dx = 250.0
+    grid_dy = 250.0
+    grid_gap = 20.0  # only for the fallback origin right of the drawing extents
     # m above / below the lowest / highest drawn point (user-specified elevation range)
     elev_margin = 1.0
 
