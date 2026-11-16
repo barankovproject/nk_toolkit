@@ -480,8 +480,8 @@ class CrossProfileBuilder:
             poly[0][1] if poly else None,
             poly[3][1] if poly else None,
             PROFILE.issue_tol,
-            # the connector runs past the trasse surface edge = the corridor model stops above the ground
-            surface_short=conn is not None and elev(conn[-1][0], conn[-1][1]) is None,
+            # a clipped corridor (connector past the trasse surface edge) is NOT marked: ditch_04 just extends
+            # the откос to the ground (user 2026-11-16)
             expect_apron=conn is not None,
         )
         self._label(
