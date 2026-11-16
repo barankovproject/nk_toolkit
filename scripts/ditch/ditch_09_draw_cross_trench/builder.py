@@ -32,12 +32,12 @@ from ditch_core.config import (
 )
 from ditch_core.selection import find_alignment_and_surface
 
+from .apron import apron_geometry
 from .config import TRENCH
 from .layers import ensure_filter, ensure_layer, ensure_layers
 from .trench_math import (
     AxisPath,
     apron_planes,
-    apron_section,
     bottom_start,
     connector_half_bottom,
     hachures,
@@ -356,33 +356,15 @@ class CrossTrenchDrawer:
     ) -> str:
         """End apron (щебень гаситель) as a Solid3d from the подошва (apron[0]) along the fall
         (apron[0] -> apron[-1] in plan): a box sliced by the 6 half-spaces of trench_math.apron_planes."""
-        (xa, ya, za), (xb, yb, _) = apron[0], apron[-1]
-        length = math.hypot(xb - xa, yb - ya)
-        if length <= 1e-6:
+        g = apron_geometry(apron, elev)
+        if g is None:
             return "apron line degenerate -- skipped"
-        ux, uy = (xb - xa) / length, (yb - ya) / length
-        z_toe = elev(xa, ya)
-        if z_toe is None:
-            z_toe = za
-        # fill slope behind the подошва (rising along -u)
-        prof = [
-            (d, elev(xa - ux * d, ya - uy * d))
-            for d in sample_params(CONFIG.cut_probe, CONFIG.cut_step)
-        ]
-        fit = fit_cut_slope(prof, CONFIG.scarp_min_slope, CONFIG.cut_fit_len)
-        fill_m = 1.0 / fit[2] if fit is not None else TRENCH.apron_fill_m
-
-        def ground(s: float) -> Optional[float]:
-            z = elev(xa + ux * s, ya + uy * s)
-            return None if z is None else z - z_toe
-
-        depth = TRENCH.apron_solid_depth
-        _, s_br, s_q, z_q = apron_section(
-            fill_m, depth, TRENCH.apron_bottom_len, TRENCH.apron_back_m, ground
-        )
+        z_toe = g["origin"][2]
+        fill_m, depth = g["fill_m"], g["depth"]
+        s_br, s_q, z_q = g["s_br"], g["s_q"], g["z_q"]
         planes, corners = apron_planes(
-            (xa, ya, z_toe),
-            (ux, uy),
+            g["origin"],
+            g["u"],
             fill_m,
             depth,
             s_br,
@@ -423,7 +405,7 @@ class CrossTrenchDrawer:
         tx.AddNewlyCreatedDBObject(sol, True)
         return (
             f"apron solid fill 1:{fill_m:.2f}"
-            + ("" if fit is not None else " (fallback)")
+            + ("" if g["fitted"] else " (fallback)")
             + f" L={s_q:.2f} far depth {z_q + depth:.2f}"
         )
 
