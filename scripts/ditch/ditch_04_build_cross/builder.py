@@ -325,7 +325,9 @@ class MarkedDitchBuilder:
                     ditch.bot,
                     self._fall_dir(align_w, sta, ditch.bot),
                     CONFIG,
-                    getattr(self, "_ground", None),
+                    getattr(self, "_ground", None)
+                    if CONFIG.connector_to_ground
+                    else None,
                 )
             else:
                 killer = build_killer(

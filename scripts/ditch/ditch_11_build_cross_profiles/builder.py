@@ -406,7 +406,11 @@ class CrossProfileBuilder:
                 except _ANY_ERROR:
                     return None
 
-            g = apron_geometry(apron, elev_ground, conn)
+            g = (
+                apron_geometry(apron, elev_ground, conn)
+                if CONFIG.connector_to_ground
+                else apron_geometry(apron, elev)
+            )
             if g is not None:
                 ox_, oy_, z_toe = g["origin"]
                 s0, _ = station_of(line, ox_, oy_)

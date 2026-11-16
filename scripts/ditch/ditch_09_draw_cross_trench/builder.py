@@ -340,7 +340,12 @@ class CrossTrenchDrawer:
             z_end = conn[-1][2]
 
             def cap_at(s: float) -> Optional[float]:
-                if apron is None or ch_plan <= 1e-6 or s < s_b - 1e-9:
+                if (
+                    not CONFIG.connector_to_ground
+                    or apron is None
+                    or ch_plan <= 1e-6
+                    or s < s_b - 1e-9
+                ):
                     return None
                 return zb_top + (z_end - zb_top) * (s - s_b) / ch_plan
 
@@ -365,7 +370,9 @@ class CrossTrenchDrawer:
             conn_note = (
                 f"connector L={cpath.length:.2f} = ditch_04 line, depth {d_join:.2f} -> "
                 + (f"{zb_top - zb_line:.2f}" if apron is not None else "")
-                + f" at the chamfer start ({ch_plan:.2f} plan m before the end), "
+                + f" {ch_plan:.2f} plan m (chamfer_len along the slope) before the end"
+                + (" = chamfer start" if CONFIG.connector_to_ground else "")
+                + ", "
                 + "surface over the end "
                 + (f"{g1 - z_c1:.2f}" if g1 is not None else "off the trasse surface")
             )
@@ -452,16 +459,21 @@ class CrossTrenchDrawer:
         ground) along the fall (apron[0] -> apron[-1] in plan): a box sliced by the 6 half-spaces of
         trench_math.apron_planes. Ground past it = the natural ground surface (trasse surface if absent)."""
         ground = getattr(self, "_ground", None)
+        if not CONFIG.connector_to_ground:
+            # old variant: apron from the подошва on the trasse surface, front face = fill slope fitted
+            # behind it
+            g = apron_geometry(apron, elev_trasse)
+        else:
 
-        def elev_ground(x: float, y: float) -> Optional[float]:
-            if ground is None:
-                return elev_trasse(x, y)
-            try:
-                return float(ground.FindElevationAtXY(x, y))
-            except _ANY_ERROR:
-                return None
+            def elev_ground(x: float, y: float) -> Optional[float]:
+                if ground is None:
+                    return elev_trasse(x, y)
+                try:
+                    return float(ground.FindElevationAtXY(x, y))
+                except _ANY_ERROR:
+                    return None
 
-        g = apron_geometry(apron, elev_ground, conn)
+            g = apron_geometry(apron, elev_ground, conn)
         if g is None:
             return "apron line degenerate -- skipped"
         z_toe = g["origin"][2]

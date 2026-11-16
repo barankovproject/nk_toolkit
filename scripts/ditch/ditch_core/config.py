@@ -95,6 +95,10 @@ class CrossDitchParams:
     # through connector_depth_toe under the подошва (depth = vertical, on the axis), ends where it meets
     # ground_surface_name under the fill; ditch_09 cuts the top over the last chamfer_len m (along the
     # slope) down to that exit. Empty name / not found -> the connector ends on the подошва as before.
+    # OFF (user 2026-11-16, "вернем до этих изменений"): on thin fill the exit lands metres above the
+    # подошва; back to the connector from the main ditch end to the подошва on the surface, until the
+    # cross sections are checked. True = the exit + chamfer variant.
+    connector_to_ground: bool = False
     ground_surface_name: str = "Земля (новая)"
     connector_depth_toe: float = 0.3
     chamfer_len: float = 1.0
