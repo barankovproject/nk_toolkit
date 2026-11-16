@@ -1,0 +1,118 @@
+﻿{
+    "Uuid":  "77dc903c-1693-482d-ba71-0167f9d7781e",
+    "IsCustomNode":  false,
+    "Description":  "",
+    "Name":  "ditch_10_report_connectors",
+    "ElementResolver":  {
+                            "ResolutionMap":  {
+
+                                              }
+                        },
+    "Inputs":  [
+
+               ],
+    "Outputs":  [
+
+                ],
+    "Nodes":  [
+                  {
+                      "ConcreteType":  "PythonNodeModels.PythonNode, PythonNodeModels",
+                      "Code":  "import clr, os, sys\n\nclr.AddReference(\"AecBaseMgd\")\nclr.AddReference(\"AeccDbMgd\")\nclr.AddReference(\"acmgd\")\nclr.AddReference(\"acdbmgd\")\nclr.AddReference(\"AecPropDataMgd\")\n\ntry:\n    _REPO_ROOT = os.path.dirname(os.path.abspath(__file__))\n    while (\n        not os.path.isdir(os.path.join(_REPO_ROOT, \"common\"))\n        and os.path.dirname(_REPO_ROOT) != _REPO_ROOT\n    ):\n        _REPO_ROOT = os.path.dirname(_REPO_ROOT)\nexcept NameError:\n    # Inside the Dynamo .dyn node __file__ is undefined -\u003e ONE shared project anchor;\n    # every root below is derived relative to it, identical for every nk_toolkit script.\n    _REPO_ROOT = os.environ.get(\"NK_TOOLKIT_ROOT\", r\"C:\\nk_toolkit\")\n\n_ROOT = os.path.join(_REPO_ROOT, \"scripts\")\n_COMMON = os.path.join(_REPO_ROOT, \"common\")\n_DITCH = os.path.join(_ROOT, \"ditch\")\nfor _p in (_DITCH, _ROOT, _COMMON):\n    if _p in sys.path:\n        sys.path.remove(_p)\n    sys.path.insert(0, _p)\n# both toolkits have a top-level paths.py: never reuse the copy cached by the OTHER toolkit\u0027s\n# scripts earlier in this Dynamo session (own dirs are moved to the front just above)\nsys.modules.pop(\"paths\", None)\n# Drop both this package and ditch_core (the imported geometry) from\n# sys.modules so the next import reloads every submodule fresh in dependency\n# order. importlib.reload() in name order rebinds `from .x import y` against stale\n# modules when a dependant reloads before its dependency — deleting avoids that.\nfor _name in [\n    m\n    for m in list(sys.modules)\n    if m.startswith(\"ditch_10_report_connectors\") or m.startswith(\"ditch_core\")\n]:\n    del sys.modules[_name]\nfor _name in sorted(\n    [m for m in sys.modules if m.startswith(\"civil\")],\n    reverse=True,\n):\n    del sys.modules[_name]\nfrom ditch_10_report_connectors.builder import ConnectorReport\n\n# Connector (соединитель) lengths, plan + 3D, per-trasse totals -\u003e CSV in logs/. Read-only.\nOUT = ConnectorReport().run()\n",
+                      "Engine":  "CPython3",
+                      "EngineName":  "CPython3",
+                      "VariableInputPorts":  true,
+                      "Id":  "a1b2c3d4e5f678904abcdef123456781",
+                      "NodeType":  "PythonScriptNode",
+                      "Inputs":  [
+
+                                 ],
+                      "Outputs":  [
+                                      {
+                                          "Id":  "e5f6a7b8c9d01234efab567890123458",
+                                          "Name":  "OUT",
+                                          "Description":  "Python script result",
+                                          "UsingDefaultValue":  false,
+                                          "Level":  2,
+                                          "UseLevels":  false,
+                                          "KeepListStructure":  false
+                                      }
+                                  ],
+                      "Replication":  "Disabled",
+                      "Description":  "Python Script"
+                  }
+              ],
+    "Connectors":  [
+
+                   ],
+    "Dependencies":  [
+
+                     ],
+    "NodeLibraryDependencies":  [
+
+                                ],
+    "Thumbnail":  "",
+    "GraphDocumentationURL":  null,
+    "ExtensionWorkspaceData":  [
+                                   {
+                                       "ExtensionGuid":  "28992e1d-abb9-417f-8b1b-05e053bee670",
+                                       "Name":  "Properties",
+                                       "Version":  "2.18",
+                                       "Data":  {
+
+                                                }
+                                   }
+                               ],
+    "Author":  "",
+    "Linting":  {
+                    "activeLinter":  "None",
+                    "activeLinterId":  "7b75fb44-43fd-4631-a878-29f4d5d8399a",
+                    "warningCount":  0,
+                    "errorCount":  0
+                },
+    "Bindings":  [
+
+                 ],
+    "View":  {
+                 "Dynamo":  {
+                                "ScaleFactor":  1.0,
+                                "HasRunWithoutCrash":  false,
+                                "IsVisibleInDynamoLibrary":  true,
+                                "Version":  "2.18.1.5096",
+                                "RunType":  "Manual",
+                                "RunPeriod":  "1000"
+                            },
+                 "Camera":  {
+                                "Name":  "Background Preview",
+                                "EyeX":  0.0,
+                                "EyeY":  0.0,
+                                "EyeZ":  100.0,
+                                "LookX":  0.0,
+                                "LookY":  0.0,
+                                "LookZ":  -1.0,
+                                "UpX":  0.0,
+                                "UpY":  1.0,
+                                "UpZ":  0.0
+                            },
+                 "ConnectorPins":  [
+
+                                   ],
+                 "NodeViews":  [
+                                   {
+                                       "Id":  "a1b2c3d4e5f678904abcdef123456781",
+                                       "Name":  "Python Script",
+                                       "IsSetAsInput":  false,
+                                       "IsSetAsOutput":  false,
+                                       "Excluded":  false,
+                                       "ShowGeometry":  true,
+                                       "X":  0.0,
+                                       "Y":  0.0
+                                   }
+                               ],
+                 "Annotations":  [
+
+                                 ],
+                 "X":  0.0,
+                 "Y":  0.0,
+                 "Zoom":  1.0
+             }
+}
