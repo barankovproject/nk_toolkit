@@ -221,6 +221,35 @@ lines.append(
     f"  exit {6.0 - s_x:.3f} m (plan) before the toe, B at s={s_b:.3f}, bottom grade {g_e:.3f}"
 )
 
+
+# clipped corridor: the surface ends at s=6 (z=6) but the ground is 2 m lower there (4 - (s-6)/6); the
+# caller extends the slope past the edge -> the exit lies past s=6 and the invariants still hold
+def surf_ext(s):
+    return 10.0 - s / 1.5
+
+
+def gnd_low(s):
+    return 4.0 - (s - 6.0) / 6.0
+
+
+ex = exit_line(9.6, surf_ext, gnd_low, 6.0, 1.0, 0.3, s_hi=60.0)
+assert ex is not None
+g_e, s_x = ex
+s_b = s_x - 1.0 / math.hypot(1.0, g_e)
+check("clipped: exit past the edge", 1.0 if s_x > 6.0 else 0.0, 1.0, 0)
+check("clipped: exit on the ground", 9.6 - g_e * s_x, gnd_low(s_x), 0.002)
+check(
+    "clipped: 0.3 perpendicular at B",
+    (surf_ext(s_b) - (9.6 - g_e * s_b)) / math.hypot(1.0, 1 / 1.5),
+    0.3,
+    0.003,
+)
+check(
+    "clipped, no extension -> None",
+    0.0 if exit_line(9.6, surf, gnd_low, 6.0, 1.0, 0.3) is None else 1.0,
+    0.0,
+)
+
 p = AxisPath([(0.0, 0.0, 10.0), (3.0, 4.0, 9.9), (3.0, 10.0, 9.78)])
 check("path length", p.length, 11.0)
 x, y, z, ux, uy = p.at(7.0)

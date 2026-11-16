@@ -91,13 +91,16 @@ def ditch_issues(
     apron_z0: Optional[float],
     apron_z_far: Optional[float],
     tol: float,
+    surface_short: bool = False,
 ) -> list[str]:
     """Problem codes for one ditch (user 2026-11-16: mark them in red): 'no_apron' (no apron line /
     geometry); 'apron_above' (the apron start is above the ditch bottom end by > tol -- water can't get
-    in); 'apron_rises' (the apron's far top is above its start by > tol -- ground rises past the подошва)."""
+    in); 'apron_rises' (the apron's far top is above its start by > tol -- ground rises past the подошва);
+    'surface_short' (the connector ends past the trasse surface edge: the corridor model stops above the
+    natural ground and the откос was extended)."""
+    out = ["surface_short"] if surface_short else []
     if apron_z0 is None:
-        return ["no_apron"]
-    out = []
+        return out + ["no_apron"]
     if apron_z0 - z_bottom_end > tol:
         out.append("apron_above")
     if apron_z_far is not None and apron_z_far - apron_z0 > tol:

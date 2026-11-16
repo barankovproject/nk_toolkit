@@ -353,6 +353,12 @@ class MarkedDitchBuilder:
                 f"move={vols['MoveTonnage']:.2f}"
                 f"{'' if killer else ' (no apron)'}"
             )
+            if killer is not None and killer.surface_gap > 0.0:
+                log(
+                    f"  #{count:>2} sta {sta:8.3f}: trasse surface ends {killer.surface_gap:.2f} m above the "
+                    "natural ground -- the откос was extended past its edge to the ground (clipped corridor?)",
+                    "WARN",
+                )
 
             # main ditch: start (выемка) → ditch_end (connector top or бровка)
             pl = self._add_pl3d(ditch.top, ditch_end, self._ditch_layer, ms, tx)

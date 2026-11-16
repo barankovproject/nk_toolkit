@@ -105,6 +105,12 @@ check(
     0.0,
 )
 
+got = ditch_issues(100.0, 100.0, 99.8, 0.05, surface_short=True)
+fails += 0 if got == ["surface_short"] else 1
+lines.append(
+    f"{'OK  ' if got == ['surface_short'] else 'FAIL'} issues surface_short: {got}"
+)
+
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)
 with open(

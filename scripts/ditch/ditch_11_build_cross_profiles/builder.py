@@ -449,6 +449,15 @@ class CrossProfileBuilder:
             b = chamfer_start(conn, CONFIG.chamfer_len)
             if b is not None:
                 zb_top = elev(b[0], b[1])
+                if (
+                    zb_top is None
+                ):  # past a clipped trasse surface: the extended откос (as ditch_09)
+                    run = sum(
+                        math.hypot(q[0] - p[0], q[1] - p[1])
+                        for p, q in zip(conn, conn[1:])
+                    )
+                    g_c = (conn[0][2] - conn[-1][2]) / run if run > 0 else 0.0
+                    zb_top = b[2] + CONFIG.connector_depth_toe * math.hypot(1.0, g_c)
                 if zb_top is not None:
                     s_b, _ = station_of(line, b[0], b[1])
                     s_x, _ = station_of(line, conn[-1][0], conn[-1][1])
@@ -471,6 +480,8 @@ class CrossProfileBuilder:
             poly[0][1] if poly else None,
             poly[3][1] if poly else None,
             PROFILE.issue_tol,
+            # the connector runs past the trasse surface edge = the corridor model stops above the ground
+            surface_short=conn is not None and elev(conn[-1][0], conn[-1][1]) is None,
         )
         self._label(
             line,

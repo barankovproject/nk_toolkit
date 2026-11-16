@@ -98,6 +98,9 @@ class CrossDitchParams:
     # the slope) from the slope surface down to that exit. On thin fill the exit lands well above the
     # подошва (geometry). False / ground not found -> the connector ends on the подошва on the surface.
     connector_to_ground: bool = True
+    # trasse surface edge more than this above the natural ground = the corridor model is clipped: the
+    # откос is extended past the edge (its last-metre slope) to find the exit; logged + marked by ditch_11
+    surface_gap_tol: float = 0.1
     # Connector bottom per the scheme (user 2026-11-16, section 1-1, the slope surface as the reference):
     # from the main ditch end (ditch_depth under the surface) down to a bend chamfer_len m along the slope
     # before the подошва, connector_depth_toe (0.3) under the surface (vertical on the axis); from there it

@@ -335,9 +335,12 @@ class CrossTrenchDrawer:
             ch_plan = min(cpath.length, CONFIG.chamfer_len / math.hypot(1.0, g_c))
             s_b = cpath.length - ch_plan
             xb_, yb_, zb_line, _, _ = cpath.at(s_b)
+            # past the trasse surface edge (clipped corridor, killer.build_killer_fall extended the откос):
+            # the top = the extended slope, connector_depth_toe perpendicular above the bottom
+            v_ext = CONFIG.connector_depth_toe * math.hypot(1.0, g_c)
             zb_top = elev(xb_, yb_)
             if zb_top is None:
-                zb_top = zb_line + CONFIG.connector_depth_toe
+                zb_top = zb_line + v_ext
             z_end = conn[-1][2]
 
             def cap_at(s: float) -> Optional[float]:
@@ -350,6 +353,7 @@ class CrossTrenchDrawer:
                     return None
                 return zb_top + (z_end - zb_top) * (s - s_b) / ch_plan
 
+            n_ext = 0
             for s in sample_params(cpath.length, TRENCH.sample_step)[1:]:
                 x, y, z_line, ux, uy = cpath.at(s)
                 hb = connector_half_bottom(
@@ -360,7 +364,11 @@ class CrossTrenchDrawer:
                     TRENCH.apron_w_near if apron is not None else TRENCH.bottom_w_end,
                     TRENCH.apron_transition if apron is not None else 0.0,
                 )
-                section(x, y, z_line, ux, uy, hb, cap_at(s))
+                cap = cap_at(s)
+                if CONFIG.connector_to_ground and elev(x, y) is None:
+                    cap = z_line + v_ext if cap is None else min(cap, z_line + v_ext)
+                    n_ext += 1
+                section(x, y, z_line, ux, uy, hb, cap)
             if apron is not None:
                 # last section = the apron's near top edge: the line ends on the ground, so бровка = bottom
                 # corner (depth 0), the apron solid's near top corners
@@ -376,6 +384,11 @@ class CrossTrenchDrawer:
                 + ", "
                 + "surface over the end "
                 + (f"{g1 - z_c1:.2f}" if g1 is not None else "off the trasse surface")
+                + (
+                    f"; {n_ext} section(s) past the trasse surface edge on the extended откос"
+                    if n_ext
+                    else ""
+                )
             )
 
         top_layer = self._layer(_TOP, trasse, db, tx)

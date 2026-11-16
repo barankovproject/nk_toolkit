@@ -27,6 +27,9 @@ class Killer(NamedTuple):
     far: tuple[float, float, float]
     has_connector: bool = True
     bend: Optional[tuple[float, float, float]] = None
+    # m the trasse surface edge sits above the natural ground when the откос had to be extended past it
+    # (clipped corridor model); 0 = the surface reaches the ground
+    surface_gap: float = 0.0
 
 
 def bend_before_toe(
@@ -145,12 +148,15 @@ def exit_line(
     along: float,
     depth_perp: float,
     iters: int = 8,
+    s_hi: Optional[float] = None,
 ) -> Optional[tuple[float, float]]:
     """Straight connector bottom from (0, z_bot) (user scheme 2026-11-16, profile along the ditch): at the
     chamfer start B -- `along` m along the slope before the exit X -- it is `depth_perp` under the slope
     surface z_surf, measured perpendicular to the slope; X = where it meets the natural ground z_ground.
-    B and X depend on each other -> fixed-point iteration from B = `along` before the подошва.
-    Returns (g = bottom fall per plan m, s_x) or None (surface / ground missing, no exit)."""
+    B and X depend on each other -> fixed-point iteration from B = `along` before the подошва. z_surf may
+    extend past the surface edge (extrapolated slope); the exit is searched up to s_hi (default
+    s_foot + 2). Returns (g = bottom fall per plan m, s_x) or None (surface / ground missing, no exit)."""
+    s_hi = s_foot + 2.0 if s_hi is None else s_hi
     s_b = s_foot - along
     s_x: Optional[float] = None
     g = 0.0
@@ -158,19 +164,23 @@ def exit_line(
         if s_b <= 0.05:
             return None
         z0 = z_surf(s_b)
-        za, zc = z_surf(max(0.0, s_b - 0.25)), z_surf(min(s_foot, s_b + 0.25))
-        if z0 is None or za is None or zc is None:
+        lo, hi = max(0.0, s_b - 0.25), s_b + 0.25
+        za, zc = z_surf(lo), z_surf(hi)
+        if (
+            zc is None
+        ):  # no extrapolation past the edge: slope from the stretch before it
+            hi = min(s_foot, hi)
+            zc = z_surf(hi)
+        if z0 is None or za is None or zc is None or hi - lo <= 1e-6:
             return None
-        k = (za - zc) / (
-            min(s_foot, s_b + 0.25) - max(0.0, s_b - 0.25)
-        )  # slope fall per plan m
+        k = (za - zc) / (hi - lo)  # slope fall per plan m
         z_b = z0 - depth_perp * math.hypot(1.0, k)  # perpendicular offset -> vertical
         g = (z_bot - z_b) / s_b
 
         def z_line(s: float) -> float:
             return z_bot - g * s
 
-        s_x = bottom_exit(z_line, z_ground, s_foot + 2.0)
+        s_x = bottom_exit(z_line, z_ground, s_hi)
         if s_x is None or s_x <= 0.1:
             return None
         s_b_new = s_x - along / math.hypot(1.0, g)
@@ -224,13 +234,28 @@ def build_killer_fall(
 
     if s_foot > 0.1 and ground is not None:
 
-        def z_surf(s: float) -> Optional[float]:
+        def z_surf_raw(s: float) -> Optional[float]:
             try:
                 return float(
                     surface.FindElevationAtXY(bot[0] + fx * s, bot[1] + fy * s)
                 )
             except Exception:
                 return None
+
+        # the trasse (corridor) surface may end in the air above the natural ground (clipped model):
+        # then the откос is extended past its edge with its last-metre slope, down to the ground
+        zg_foot = z_ground(s_foot)
+        gap = (z_foot - zg_foot) if zg_foot is not None else 0.0
+        k_end = None
+        if gap > cfg.surface_gap_tol:
+            z_back = z_surf_raw(max(0.0, s_foot - 1.0))
+            if z_back is not None and s_foot > 1e-6:
+                k_end = (z_back - z_foot) / min(1.0, s_foot)
+
+        def z_surf(s: float) -> Optional[float]:
+            if s > s_foot and k_end is not None:
+                return z_foot - k_end * (s - s_foot)
+            return z_surf_raw(s)
 
         ex = exit_line(
             bot[2],
@@ -239,13 +264,20 @@ def build_killer_fall(
             s_foot,
             cfg.chamfer_len,
             cfg.connector_depth_toe,
+            s_hi=s_foot + (cfg.max_reach if k_end is not None else 2.0),
         )
         if ex is not None:
             g, s_x = ex
             z_x = bot[2] - g * s_x
             z_far = z_ground(s_x + cfg.apron_len)
             far = pt(s_x + cfg.apron_len, z_far if z_far is not None else z_x)
-            return Killer(bot, pt(s_x, z_x), far, has_connector=True)
+            return Killer(
+                bot,
+                pt(s_x, z_x),
+                far,
+                has_connector=True,
+                surface_gap=gap if k_end is not None else 0.0,
+            )
 
     far = pt(s_foot + cfg.apron_len, z_foot)
     if s_foot <= 0.1:

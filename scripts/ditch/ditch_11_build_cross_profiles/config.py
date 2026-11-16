@@ -27,6 +27,7 @@ class ProfileParams:
         "no_apron": "нет гасителя",
         "apron_above": "гаситель выше дна канавы",
         "apron_rises": "рельеф за гасителем выше",
+        "surface_short": "коридор не доходит до земли",
     }
     name_prefix = "CD_"  # alignment / profile / profile view names; rerun erases everything with it
     # profile view grid origin: picked in the drawing at run time (user 2026-11-16; Esc = nothing changed);
