@@ -482,6 +482,7 @@ class CrossProfileBuilder:
             PROFILE.issue_tol,
             # the connector runs past the trasse surface edge = the corridor model stops above the ground
             surface_short=conn is not None and elev(conn[-1][0], conn[-1][1]) is None,
+            expect_apron=conn is not None,
         )
         self._label(
             line,

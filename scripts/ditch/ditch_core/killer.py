@@ -222,6 +222,14 @@ def build_killer_fall(
     s_foot, z_foot = foot
     if s_foot < 1e-3:
         return None
+    # no real откос насыпи past the бровка (user 2026-11-16, CD_1С_028/038/059/060: the terrain rises or
+    # stays level -- cut on both sides): no connector / apron, the ditch just ends at the бровка
+    try:
+        z_brovka = float(surface.FindElevationAtXY(bot[0], bot[1]))
+    except Exception:
+        z_brovka = bot[2] + cfg.ditch_depth
+    if z_brovka - z_foot < cfg.min_fill_drop:
+        return None
 
     def pt(s: float, z: float) -> tuple[float, float, float]:
         return (bot[0] + fx * s, bot[1] + fy * s, z)
@@ -251,6 +259,10 @@ def build_killer_fall(
             z_back = z_surf_raw(max(0.0, s_foot - 1.0))
             if z_back is not None and s_foot > 1e-6:
                 k_end = (z_back - z_foot) / min(1.0, s_foot)
+                if (
+                    k_end <= 0.0
+                ):  # the edge is not on a falling откос -- nothing to extend
+                    k_end = None
 
         def z_surf(s: float) -> Optional[float]:
             if s > s_foot and k_end is not None:
@@ -266,6 +278,8 @@ def build_killer_fall(
             cfg.connector_depth_toe,
             s_hi=s_foot + (cfg.max_reach if k_end is not None else 2.0),
         )
+        if ex is not None and ex[0] <= 0.0:
+            return None  # the bottom would run uphill to the exit: no connector / apron
         if ex is not None:
             g, s_x = ex
             z_x = bot[2] - g * s_x

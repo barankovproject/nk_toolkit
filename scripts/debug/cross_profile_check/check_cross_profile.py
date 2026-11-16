@@ -111,6 +111,12 @@ lines.append(
     f"{'OK  ' if got == ['surface_short'] else 'FAIL'} issues surface_short: {got}"
 )
 
+got = ditch_issues(100.0, None, None, 0.05, expect_apron=False)
+fails += 0 if got == [] else 1
+lines.append(
+    f"{'OK  ' if got == [] else 'FAIL'} issues no connector, no apron -> fine: {got}"
+)
+
 lines.append(f"=== DONE: fails={fails} ===")
 os.makedirs(os.path.join(_HERE, "logs"), exist_ok=True)
 with open(

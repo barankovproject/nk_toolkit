@@ -101,6 +101,10 @@ class CrossDitchParams:
     # trasse surface edge more than this above the natural ground = the corridor model is clipped: the
     # откос is extended past the edge (its last-metre slope) to find the exit; logged + marked by ditch_11
     surface_gap_tol: float = 0.1
+    # a connector + apron only on a real откос насыпи: the surface must drop at least this much (m) from
+    # the main ditch end (бровка) to the подошва; less (terrain rising or level, cut on both sides) -> the
+    # ditch just ends at the бровка (user 2026-11-16)
+    min_fill_drop: float = 0.5
     # Connector bottom per the scheme (user 2026-11-16, section 1-1, the slope surface as the reference):
     # from the main ditch end (ditch_depth under the surface) down to a bend chamfer_len m along the slope
     # before the подошва, connector_depth_toe (0.3) under the surface (vertical on the axis); from there it
