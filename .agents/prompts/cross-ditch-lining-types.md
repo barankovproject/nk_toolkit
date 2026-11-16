@@ -1,6 +1,6 @@
 <description>
 Cross-ditch slope lining by type (user 2026-11-16, Arhyz sections 1-1 / 3-3 + plan): connector length along the
-slope (3D) < 11 m -> type 1 Энкамат А20, >= 11 m -> type 2 ГСИ-М t=0.17. Phase 1 (done in ditch_09): type,
+slope (3D) >= 11 m -> type 1 ГСИ-М t=0.17, < 11 m -> type 2 Энкамат А20 (user numbering). Phase 1 (done in ditch_09): type,
 plan outline + hatch. Phase 2: ГСИ-М 3D solids. Phase 3: quantity ведомость (11 items below).
 </description>
 

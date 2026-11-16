@@ -35,7 +35,7 @@ _HEADER = [
     "length_2d_m",
     "length_3d_m",
     "drop_m",
-    "lining_type",  # 1 Энкамат / 2 ГСИ-М by length_3d_m vs ditch_09 TRENCH.type_split_len
+    "lining_type",  # 1 ГСИ-М / 2 Энкамат by length_3d_m vs ditch_09 TRENCH.type_split_len
 ]
 
 

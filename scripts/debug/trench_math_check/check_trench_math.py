@@ -139,8 +139,8 @@ check("bottom-left corner inside", 1.0 if worst(pb) >= -1e-6 else 0.0, 1.0, 0)
 
 # lining type by the connector length along the slope, split 11 m
 check("type none", lining_type(None, 11.0), 0, 0)
-check("type 1", lining_type(10.99, 11.0), 1, 0)
-check("type 2", lining_type(11.0, 11.0), 2, 0)
+check("type 2 Enkamat (< 11)", lining_type(10.99, 11.0), 2, 0)
+check("type 1 GSI (>= 11)", lining_type(11.0, 11.0), 1, 0)
 # lining outline: 4 sections along +x (left normal +y), бровки at y = +-0.6, from section 1, 0.25 out
 lft = [(float(k), 0.6, 0.0) for k in range(4)]
 rgt = [(float(k), -0.6, 0.0) for k in range(4)]

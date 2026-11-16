@@ -51,6 +51,7 @@ from .trench_math import (
     daylight_offset,
     fit_cut_slope,
     lining_outline,
+    TYPE_GSI,
     lining_type,
     sample_params,
 )
@@ -422,7 +423,7 @@ class CrossTrenchDrawer:
                 len(stations) - 1,
             )
             outline = lining_outline(
-                left, right, normals, i0, TRENCH.gsi_side if ltype == 2 else 0.0
+                left, right, normals, i0, TRENCH.gsi_side if ltype == TYPE_GSI else 0.0
             )
             pattern, scale = TRENCH.lining_hatch[ltype]
             self._hatch(

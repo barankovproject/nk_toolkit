@@ -206,12 +206,18 @@ def _cross(
     )
 
 
+# Lining type numbers as the project names them (user 2026-11-16): type 1 = ГСИ-М (long slopes),
+# type 2 = Энкамат А20 (short slopes)
+TYPE_GSI = 1
+TYPE_ENKAMAT = 2
+
+
 def lining_type(conn_len_3d: Optional[float], split: float) -> int:
-    """Slope lining type by the connector length along the slope (user 2026-11-16): < split -> 1
-    (Энкамат), >= split -> 2 (ГСИ-М); no connector -> 0 (no slope, no lining)."""
+    """Slope lining type by the connector length along the slope: >= split -> TYPE_GSI (1, ГСИ-М),
+    < split -> TYPE_ENKAMAT (2, Энкамат А20); no connector -> 0 (no slope, no lining)."""
     if conn_len_3d is None:
         return 0
-    return 2 if conn_len_3d >= split else 1
+    return TYPE_GSI if conn_len_3d >= split else TYPE_ENKAMAT
 
 
 def lining_outline(
