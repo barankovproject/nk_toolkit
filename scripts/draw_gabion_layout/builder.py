@@ -21,7 +21,6 @@ from Autodesk.AutoCAD.ApplicationServices import Application
 from Autodesk.AutoCAD.DatabaseServices import (
     BlockReference,
     BlockTableRecord,
-    DoubleCollection,
     Hatch,
     HatchLoopTypes,
     HatchPatternType,
@@ -32,6 +31,7 @@ from Autodesk.AutoCAD.DatabaseServices import (
     SymbolUtilityServices,
 )
 from Autodesk.AutoCAD.Geometry import (
+    DoubleCollection,
     Point2d,
     Point2dCollection,
     Point3d,
