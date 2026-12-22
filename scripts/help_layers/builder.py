@@ -17,11 +17,11 @@ LAYERS = [
     {"name": "inf_model_canals", "lw": LineWeight.LineWeight050, "color": 86},
     {"name": "inf_model_canals_hatch", "lw": LineWeight.LineWeight009, "color": 86},
     {"name": "inf_model_canals_3d", "lw": LineWeight.LineWeight009, "color": 7},
-    {"name": "inf_model_anti_erosion", "lw": LineWeight.LineWeight050, "color": 150},
+    {"name": "inf_model_anti_erosion", "lw": LineWeight.LineWeight050, "color": 3},
     {
         "name": "inf_model_anti_erosion_hatch",
         "lw": LineWeight.LineWeight009,
-        "color": 150,
+        "color": 3,
     },
     {"name": "inf_model_heigh", "lw": LineWeight.LineWeight009, "color": 95},
     {"name": "inf_model_text", "lw": LineWeight.LineWeight009, "color": 142},
