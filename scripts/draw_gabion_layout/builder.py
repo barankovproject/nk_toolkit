@@ -1,11 +1,11 @@
-"""Draw the gabion placement scheme (схема расположения габионов) for one canal.
+"""Draw the gabion placement scheme (схема расположения габионов) for one canal as blocks.
 
-Starter version: the gabion outer outline (P7/P4 in plan) filled with a HONEY hatch,
-on its own inf_gl_* layers — a separate drawing from the location plan, to be extended
-later with GSI section divisions and numbering.
+GABION_LAYOUT_<canal>: the gabion outer outline (P7/P4 in plan) with a HONEY hatch inside the block — the НК
+footprint that tube_toolkit's slope-protection sheet subtracts. GABION_LAYOUT_<canal>_3d: the outer shell
+P7-P6-P5-P4 as four 3D rails plus the two end cross-sections. A re-run replaces both blocks by name and erases the
+loose inf_gl_* entities earlier versions drew (XData ARHYZ_GL = canal).
 
-Loads section_points from the canal data JSON (by query). Entities are XData-tagged with
-the canal name (RegApp ARHYZ_GL, code 1000) so re-runs replace only that canal.
+Loads section_points from the canal data JSON (by query).
 """
 
 from __future__ import annotations
@@ -14,41 +14,46 @@ import datetime
 import glob
 import json
 import os
-from typing import Any, Optional
+from typing import Any
 
+import System
 from Autodesk.AutoCAD.ApplicationServices import Application
 from Autodesk.AutoCAD.DatabaseServices import (
+    BlockReference,
+    BlockTableRecord,
+    DoubleCollection,
     Hatch,
     HatchLoopTypes,
     HatchPatternType,
-    HatchStyle,
-    Line,
-    ObjectIdCollection,
     OpenMode,
+    Poly3dType,
     Polyline,
-    RegAppTable,
-    RegAppTableRecord,
-    ResultBuffer,
-    TypedValue,
+    Polyline3d,
+    SymbolUtilityServices,
 )
-from Autodesk.AutoCAD.Geometry import Point2d, Point3d
-
+from Autodesk.AutoCAD.Geometry import (
+    Point2d,
+    Point2dCollection,
+    Point3d,
+    Point3dCollection,
+    Vector3d,
+)
 from civil.utils import normalize
 from paths import CANALS_DATA_DIR
 
 from .layers import ensure_gl_filter, ensure_gl_layers
+from .layout_geometry import block_name, end_sections, outline_ring, shell_rails
 
+_ANY_ERROR = (Exception, System.Exception)
 _LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
 _LOG_PREFIX = "draw_gabion_layout"
 
-_REGAPP = "ARHYZ_GL"
+_LEGACY_REGAPP = "ARHYZ_GL"  # XData of the loose entities older versions drew
 OUTLINE_LAYER = "inf_gl_outline"
 HATCH_LAYER = "inf_gl_hatch"
 SHELL_LAYER = "inf_gl_gabion_3d"
 HATCH_PATTERN = "HONEY"
 HATCH_SCALE = 0.1
-# outer gabion shell point indices: P7-P6-P5-P4 (same as draw_location_plan)
-_OUTER_IDX = (8, 7, 6, 5)
 
 
 def _trim_logs(log_dir: str, prefix: str, keep: int = 10) -> None:
@@ -77,38 +82,53 @@ class GabionLayoutBuilder:
         log(f"query={self.query!r}")
 
         section_pts = self._load_section_pts()
-        if not section_pts:
+        ring = outline_ring(section_pts)
+        if not ring:
             log(
                 f"ERROR: no section_points for '{self.query}' — run build_canal_model first"
             )
             return f"no section_points for '{self.query}'"
         log(f"loaded {len(section_pts)} stations")
+        plan_name = block_name(self.query)
+        shell_name = f"{plan_name}_3d"
 
         doc = Application.DocumentManager.MdiActiveDocument
         db = doc.Database
-
         lock = doc.LockDocument()
         try:
             tx = db.TransactionManager.StartTransaction()
             try:
                 ensure_gl_layers(db, tx)
-                self._ensure_regapp(db, tx)
-                ms = tx.GetObject(db.CurrentSpaceId, OpenMode.ForWrite)
+                ms = tx.GetObject(
+                    SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite
+                )
+                bt = tx.GetObject(db.BlockTableId, OpenMode.ForWrite)
 
-                erased = self._purge(ms, tx, self.query)
-                log(f"purged {erased} existing entities")
+                log(
+                    f"erased {self._purge_legacy(ms, tx)} loose entities of earlier versions"
+                )
+                for name in (plan_name, shell_name):
+                    log(
+                        f"replaced {self._purge_block(ms, tx, bt, name)} reference(s) of block '{name}'"
+                    )
 
-                outline_oid = self._draw_outline(section_pts, ms, tx)
-                log(f"outline: {'OK' if outline_oid else 'SKIP'}")
-                if outline_oid is not None:
-                    self._draw_hatch(outline_oid, ms, tx)
-                    log("hatch: OK")
+                plan = self._new_block(bt, tx, plan_name, ring[0])
+                self._add_outline(plan, tx, ring)
+                hatched = self._add_hatch(plan, tx, ring)
+                self._insert(ms, tx, plan, OUTLINE_LAYER)
+                log(
+                    f"block '{plan_name}': outline {len(ring)} vertices, hatch {'OK' if hatched else 'FAILED'}"
+                )
 
-                n_shell = self._draw_gabion_3d(section_pts, ms, tx)
-                log(f"gabion shell 3d lines: {n_shell}")
+                rails = shell_rails(section_pts)
+                shell = self._new_block(bt, tx, shell_name, ring[0])
+                for pts in rails:
+                    self._add_poly3d(shell, tx, pts, False)
+                for pts in end_sections(section_pts):
+                    self._add_poly3d(shell, tx, pts, False)
+                self._insert(ms, tx, shell, SHELL_LAYER)
+                log(f"block '{shell_name}': {len(rails)} rails + 2 end sections")
 
-                tagged = self._tag(ms, tx, self.query)
-                log(f"tagged {tagged} entities")
                 tx.Commit()
                 log("transaction committed")
             except Exception:
@@ -119,9 +139,8 @@ class GabionLayoutBuilder:
 
             # filter must be set inside the document lock but outside any transaction
             try:
-                fname = ensure_gl_filter(db)
-                log(f"layer filter '{fname}' ensured")
-            except Exception as e:
+                log(f"layer filter '{ensure_gl_filter(db)}' ensured")
+            except _ANY_ERROR as e:
                 log(f"layer filter warning: {e}")
         finally:
             lock.Dispose()
@@ -140,109 +159,104 @@ class GabionLayoutBuilder:
                         return json.load(f).get("section_points", {})
         return {}
 
-    def _ensure_regapp(self, db: Any, tx: Any) -> None:
-        rat = tx.GetObject(db.RegAppTableId, OpenMode.ForRead)
-        if not rat.Has(_REGAPP):
-            rat.UpgradeOpen()
-            ratr = RegAppTableRecord()
-            ratr.Name = _REGAPP
-            rat.Add(ratr)
-            tx.AddNewlyCreatedDBObject(ratr, True)
-
-    def _purge(self, ms: Any, tx: Any, canal_name: str) -> int:
+    def _purge_legacy(self, ms: Any, tx: Any) -> int:
+        """Erase loose inf_gl_* entities tagged with this canal by earlier versions."""
         to_erase: list[Any] = []
         for oid in ms:
             ent = tx.GetObject(oid, OpenMode.ForRead)
-            if not ent.Layer.startswith("inf_gl_"):
+            if not ent.Layer.startswith("inf_gl_") or isinstance(ent, BlockReference):
                 continue
-            rb = ent.GetXDataForApplication(_REGAPP)
+            rb = ent.GetXDataForApplication(_LEGACY_REGAPP)
             if rb is None:
                 continue
-            nm = next((str(tv.Value) for tv in rb if tv.TypeCode == 1000), None)
-            if nm == canal_name:
+            if (
+                next((str(tv.Value) for tv in rb if tv.TypeCode == 1000), None)
+                == self.query
+            ):
                 to_erase.append(oid)
         for oid in to_erase:
             tx.GetObject(oid, OpenMode.ForWrite).Erase()
         return len(to_erase)
 
-    def _tag(self, ms: Any, tx: Any, canal_name: str) -> int:
-        rb = ResultBuffer(TypedValue(1001, _REGAPP), TypedValue(1000, canal_name))
-        n = 0
-        for oid in ms:
+    def _purge_block(self, ms: Any, tx: Any, bt: Any, name: str) -> int:
+        """Erase the references of block `name` and its definition (compare by .Name: bt[name] is unreliable here)."""
+        if not bt.Has(name):
+            return 0
+        erased = 0
+        for oid in list(ms):
             ent = tx.GetObject(oid, OpenMode.ForRead)
-            if not ent.Layer.startswith("inf_gl_"):
-                continue
-            if ent.GetXDataForApplication(_REGAPP) is not None:
-                continue
-            ent.UpgradeOpen()
-            ent.XData = rb
-            n += 1
-        return n
+            if (
+                isinstance(ent, BlockReference)
+                and str(tx.GetObject(ent.BlockTableRecord, OpenMode.ForRead).Name)
+                == name
+            ):
+                ent.UpgradeOpen()
+                ent.Erase()
+                erased += 1
+        for bid in bt:
+            btr = tx.GetObject(bid, OpenMode.ForRead)
+            if str(btr.Name) == name:
+                btr.UpgradeOpen()
+                btr.Erase()
+                break
+        return erased
 
-    def _draw_outline(
-        self, section_pts: dict[str, list[list[Any]]], ms: Any, tx: Any
-    ) -> Optional[Any]:
-        """Closed 2D polyline along the gabion outer boundary: P7 (idx 8) fwd + P4 (idx 5) rev."""
-        stations = sorted(section_pts.keys(), key=lambda k: float(k))
-        if len(stations) < 2:
-            return None
-        left = [section_pts[s][8][:2] for s in stations]
-        right = [section_pts[s][5][:2] for s in reversed(stations)]
+    def _new_block(
+        self, bt: Any, tx: Any, name: str, origin: tuple[float, float]
+    ) -> Any:
+        btr = BlockTableRecord()
+        btr.Name = name
+        btr.Origin = Point3d(origin[0], origin[1], 0.0)
+        bt.Add(btr)
+        tx.AddNewlyCreatedDBObject(btr, True)
+        return btr
+
+    def _insert(self, ms: Any, tx: Any, btr: Any, layer: str) -> None:
+        br = BlockReference(btr.Origin, btr.ObjectId)
+        br.Layer = layer
+        ms.AppendEntity(br)
+        tx.AddNewlyCreatedDBObject(br, True)
+
+    def _add_outline(self, btr: Any, tx: Any, ring: list[tuple[float, float]]) -> None:
         pl = Polyline()
         pl.SetDatabaseDefaults()
-        for i, (x, y) in enumerate(left + right):
+        for i, (x, y) in enumerate(ring):
             pl.AddVertexAt(i, Point2d(x, y), 0.0, 0.0, 0.0)
         pl.Closed = True
         pl.Layer = OUTLINE_LAYER
-        ms.AppendEntity(pl)
+        btr.AppendEntity(pl)
         tx.AddNewlyCreatedDBObject(pl, True)
-        return pl.ObjectId
 
-    def _add_line(self, p1: Any, p2: Any, ms: Any, tx: Any) -> None:
-        ln = Line(p1, p2)
-        ln.Layer = SHELL_LAYER
-        ms.AppendEntity(ln)
-        tx.AddNewlyCreatedDBObject(ln, True)
-
-    def _draw_gabion_3d(
-        self, section_pts: dict[str, list[list[Any]]], ms: Any, tx: Any
-    ) -> int:
-        """Outer gabion shell wireframe P7-P6-P5-P4 (like draw_location_plan._draw_gabion_3d)."""
-        stations = sorted(section_pts.keys(), key=lambda k: float(k))
-        if len(stations) < 2:
-            return 0
-
-        def to_pt3d(raw: list) -> list[Any]:
-            return [Point3d(p[0], p[1], p[2]) for p in raw]
-
-        all_pts = [to_pt3d(section_pts[s]) for s in stations]
-        count = 0
-        pts = all_pts[0]
-        for k in range(len(_OUTER_IDX) - 1):
-            self._add_line(pts[_OUTER_IDX[k]], pts[_OUTER_IDX[k + 1]], ms, tx)
-            count += 1
-        for i in range(1, len(stations)):
-            prev = all_pts[i - 1]
-            cur = all_pts[i]
-            for idx in _OUTER_IDX:
-                self._add_line(prev[idx], cur[idx], ms, tx)
-                count += 1
-            for k in range(len(_OUTER_IDX) - 1):
-                self._add_line(cur[_OUTER_IDX[k]], cur[_OUTER_IDX[k + 1]], ms, tx)
-                count += 1
-        return count
-
-    def _draw_hatch(self, outline_oid: Any, ms: Any, tx: Any) -> None:
-        loop_ids = ObjectIdCollection()
-        loop_ids.Add(outline_oid)
+    def _add_hatch(self, btr: Any, tx: Any, ring: list[tuple[float, float]]) -> bool:
+        """Non-associative HONEY hatch over the outline (associative loops do not work inside a block)."""
         h = Hatch()
-        h.SetDatabaseDefaults()
-        h.PatternScale = HATCH_SCALE
-        h.SetHatchPattern(HatchPatternType.PreDefined, HATCH_PATTERN)
-        h.HatchStyle = HatchStyle.Normal
         h.Layer = HATCH_LAYER
-        ms.AppendEntity(h)
+        h.Normal = Vector3d(0.0, 0.0, 1.0)
+        btr.AppendEntity(h)
         tx.AddNewlyCreatedDBObject(h, True)
-        h.Associative = True
-        h.AppendLoop(HatchLoopTypes.Outermost, loop_ids)
-        h.EvaluateHatch(True)
+        h.Associative = False
+        h.PatternScale = HATCH_SCALE  # before SetHatchPattern, else ignored
+        h.SetHatchPattern(HatchPatternType.PreDefined, HATCH_PATTERN)
+        vc, bc = Point2dCollection(), DoubleCollection()
+        for x, y in ring + [ring[0]]:
+            vc.Add(Point2d(x, y))
+            bc.Add(0.0)
+        try:
+            h.AppendLoop(HatchLoopTypes.Polyline, vc, bc)
+            h.EvaluateHatch(True)
+            return True
+        except _ANY_ERROR as e:
+            self._log(f"WARN hatch failed: {e}")
+            h.Erase()
+            return False
+
+    def _add_poly3d(
+        self, btr: Any, tx: Any, pts: list[tuple[float, float, float]], closed: bool
+    ) -> None:
+        col = Point3dCollection()
+        for x, y, z in pts:
+            col.Add(Point3d(x, y, z))
+        pl = Polyline3d(Poly3dType.SimplePoly, col, closed)
+        pl.Layer = SHELL_LAYER
+        btr.AppendEntity(pl)
+        tx.AddNewlyCreatedDBObject(pl, True)
